@@ -43,6 +43,16 @@ function png(w, h) { // una foto finta per le schede: un gradiente blu notte, PN
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), blocco('IHDR', ihdr), blocco('IDAT', zlib.deflateSync(righe)), blocco('IEND', Buffer.alloc(0))]);
 }
 const FOTO = png(640, 360);
+// La pagina di prova del browser, come la tavola del design: carta bianca, inchiostro scuro, un modulo
+const PAGINA_PROVA = `<!doctype html><body style="margin:0;font:16px 'Helvetica Neue',Arial;color:#1b1a17;background:#fff">
+<div style="display:flex;justify-content:space-between;align-items:center;height:76px;padding:0 56px;border-bottom:1px solid #dcd7ce"><b style="font:22px Georgia">Osteria del Porto</b><span style="color:#69645b">Menù · Chi siamo · Dove siamo</span></div>
+<div style="display:grid;grid-template-columns:1fr 480px;gap:64px;padding:48px 56px 0"><div><div style="font-size:12px;letter-spacing:.18em;color:#69645b">CUCINA DI PESCE · GENOVA</div>
+<div style="margin:14px 0 16px;font:54px/1.05 Georgia">Osteria del Porto</div><div style="color:#69645b">Via del Molo 4 · aperto da martedì a domenica</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:44px"><div style="height:196px;border-radius:10px;background:#d3cdc2"></div><div style="height:196px;border-radius:10px;background:#d3cdc2"></div><div style="height:196px;border-radius:10px;background:#d3cdc2"></div></div></div>
+<div style="padding:28px;border:1px solid #dcd7ce;border-radius:14px;background:#f6f4f0"><div style="font:26px Georgia">Prenota un tavolo</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px"><input value="2" style="box-sizing:border-box;width:100%;height:46px;font-size:16px;padding:0 14px;border:1px solid #dcd7ce;border-radius:8px"><input id="data" placeholder="Data" style="box-sizing:border-box;width:100%;height:46px;font-size:16px;padding:0 14px;border:1px solid #dcd7ce;border-radius:8px"><input placeholder="Ora" style="box-sizing:border-box;width:100%;height:46px;font-size:16px;padding:0 14px;border:1px solid #dcd7ce;border-radius:8px"></div>
+<input placeholder="Nome e cognome" style="width:100%;box-sizing:border-box;margin-top:18px;height:46px;font-size:16px;padding:0 14px;border:1px solid #dcd7ce;border-radius:8px">
+<button id="conferma" style="width:100%;height:52px;margin-top:24px;border:0;border-radius:999px;background:#1b1a17;color:#fff;font-size:16px">Conferma la prenotazione</button></div></div></body>`;
 // Le schede (27/11): una risposta con tre frasi e due schede, ognuna subito dopo la frase che la nomina, e la foto della prima
 const MUSEI = [[300, { t: 'say', s: 'Guardo subito.' }], [400, { t: 'say', s: 'Il Louvre domina con circa nove milioni di visitatori nel duemilaventicinque.' }],
   [5, { t: 'vedi', id: 'a1', nome: 'Louvre', tipo: "museo d'arte", numeri: ['9,05 mln visitatori (2025)'], fonte: 'theartnewspaper.com' }],
@@ -91,13 +101,28 @@ async function copione(res, testo) { // il cervello finto: eventi NDJSON con le 
       [1300, () => ({ t: 'holo', v: OLO.esegui(/schermo/.test(testo) ? { azione: 'modifica', vista: { selezionato: 'schermo' } } : /niente/.test(testo) ? { azione: 'modifica', vista: { selezionato: 'scheda' } } : { azione: 'mostra', modello: PORTATILE }).versione })],
       [300, { t: 'say', s: 'Ecco il portatile.' }]]
     : /browser/i.test(testo)
-    ? [[200, { t: 'tool', name: 'browser_navigate', detail: 'google.com' }], [300, { t: 'show' }], [900, { t: 'tool', name: 'browser_snapshot' }], [1500, { t: 'say', s: 'Ecco, ho aperto Google.' }]]
+    ? [[200, { t: 'tool', name: 'navigate', detail: 'esempio.it' }], [300, { t: 'show' }], [900, { t: 'tool', name: 'snapshot' }],
+      [1100, () => { nuovoFotogramma(); return { t: 'tool', name: 'click', detail: 'Data' }; }],
+      [5, { t: 'fx', tipo: 'muovi', ...BERSAGLI.data }], [5, { t: 'fx', tipo: 'clic', ...BERSAGLI.data }],
+      [700, () => { nuovoFotogramma(); return { t: 'tool', name: 'type', detail: 'Data' }; }], [5, { t: 'fx', tipo: 'tasto' }], [80, { t: 'fx', tipo: 'tasto' }],
+      [700, { t: 'tool', name: 'hover', detail: 'Conferma la prenotazione' }], [5, { t: 'fx', tipo: 'muovi', ...BERSAGLI.conferma }],
+      [900, { t: 'say', s: 'Ecco, ho aperto la pagina.' }]]
     : [[400, { t: 'mac', name: 'agenda', detail: '' }], [1900, { t: 'say', s: 'Domani a Torino sole, massima quattordici gradi.' }], [150, { t: 'say', s: 'Porta comunque una giacca.' }]];
   for (const [ms, ev] of passi) { await pausa(ms); if (res.destroyed) return; res.write(JSON.stringify(typeof ev === 'function' ? ev() : ev) + '\n'); }
   res.end();
 }
+let PAGINA = null, BERSAGLI = {}, schermo = true; // lo screencast finto: la pagina di prova fotografata all'inizio, in MJPEG come il server vero
+const flussi = new Set();
+const manda = (r) => { if (!PAGINA) return; r.write(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${PAGINA.length}\r\n\r\n`); r.write(PAGINA); r.write('\r\n'); };
+const nuovoFotogramma = () => { for (const r of flussi) manda(r); };
 const server = http.createServer(async (req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
+  if (p === '/api/screen') {
+    if (!schermo) { res.writeHead(503); return res.end(); }
+    res.writeHead(200, { 'content-type': 'multipart/x-mixed-replace; boundary=frame', 'cache-control': 'no-store' });
+    flussi.add(res); res.on('close', () => flussi.delete(res)); manda(res); return;
+  }
+  if (p === '/__schermo') { schermo = new URL(req.url, 'http://x').searchParams.get('on') === '1'; if (!schermo) for (const r of flussi) r.destroy(); res.writeHead(204); return res.end(); }
   if (p === '/api/status') { if (guasto) { res.writeHead(500); return res.end(); } res.writeHead(200, { 'content-type': 'application/json' });
     return res.end(JSON.stringify({ voice: { provider: 'eleven', voce: 'eleven_flash_v2_5' }, browser: true, gifs: false, agenda: 0, ologramma: 0 })); }
   if (p === '/api/ask') { const b = await corpo(req); ultimoPerche = b.why; ultimoCorpo = b; return copione(res, b.text || ''); }
@@ -172,6 +197,13 @@ try {
     await cdp('Browser.setWindowBounds', { windowId, bounds: { width: 2 * W - dentro[0], height: 2 * H - dentro[1] } });
     await pausa(300);
   }
+  // La pagina che O.S.C.A.R. usa nella prova: un modulo di prenotazione, 1440 × 752 come la finestra di Google vera
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 752, deviceScaleFactor: 1, mobile: false });
+  await cdp('Page.navigate', { url: 'data:text/html;charset=utf-8,' + encodeURIComponent(PAGINA_PROVA) }); await pausa(700);
+  BERSAGLI = await ev(`Object.fromEntries(['data', 'conferma'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(), W = innerWidth, H = innerHeight;
+    return [id, { x: (r.left + r.width / 2) / W, y: (r.top + r.height / 2) / H, bx: r.left / W, by: r.top / H, bw: r.width / W, bh: r.height / H, px: Math.round(r.left + r.width / 2), py: Math.round(r.top + r.height / 2) }]; }))`);
+  PAGINA = Buffer.from((await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 70 })).data, 'base64');
+  await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Page.navigate', { url: 'about:blank' }); await pausa(300);
   // Riconoscimento finto: disponibile, ma non sente niente da solo
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `class FintoSR { static available() { return Promise.resolve('available'); } static install() { return Promise.resolve(true); }
     start(t) { const i = t?.getSettings?.() || {}; window.__srTraccia = t ? t.kind + ' ' + (i.echoCancellation === true ? 'con AEC' : 'senza AEC') + (i.autoGainControl === false ? '' : ' e AGC') : 'nessuna'; } stop() {} abort() {} }
@@ -304,7 +336,42 @@ try {
   controlla(pensa === 'thinking' && ultimoCorpo.text === 'cercami un ristorante vicino al duomo' && ultimoCorpo.why === 'nome',
     'se Tony continua la frase mentre O.S.C.A.R. pensa, la domanda riparte intera', `modo ${pensa}; chiesto ${JSON.stringify(ultimoCorpo)}`);
   await attendi(async () => (await modo()) === 'idle', 12000); await pausa(800);
-  await ev("oscarAsk('apri il browser'); true"); await pausa(2600); await foto('browser');
+  // Il browser a schermo intero (30/11): fluidità dell'entrata, col criterio del report (nessun fotogramma oltre 50 ms)
+  await ev("window.__gapB = []; { let p = 0, t0 = 0; const f = (n) => { if (p) __gapB.push(n - p); p = n; if (n - (t0 ||= n) < 2500) requestAnimationFrame(f); }; requestAnimationFrame(f); } true");
+  await ev("oscarAsk('apri il browser'); true");
+  const navInfo = () => ev("oscarNav.info()");
+  await attendi(async () => (await navInfo()).fase === 'regime', 3000, 20); await pausa(700); // niente foto qui: una foto ferma la pagina 0,35 s
+  const nav1 = await navInfo();
+  controlla(nav1.entrataMs !== null && Math.abs(nav1.entrataMs - 540) < 60, "la pagina entra col fronte d'onda in 0,54 s", `${nav1.entrataMs} ms`);
+  controlla(Math.abs(nav1.nucleo.x - 110) < 3 && Math.abs(nav1.nucleo.y - (H - 80)) < 3 && Math.abs(nav1.nucleo.R - 76) < 4, "il nucleo va all'attracco in basso a sinistra, con l'anello esterno di 76 punti",
+    `x ${nav1.nucleo.x.toFixed(1)}, y ${nav1.nucleo.y.toFixed(1)}, R ${nav1.nucleo.R.toFixed(1)}`);
+  controlla(nav1.imgW > 0 && nav1.ultimoFot !== null && nav1.img.w > W * 0.9, 'la pagina arriva dallo screencast e riempie lo schermo', `${nav1.imgW} × ${nav1.imgH}, mostrata ${Math.round(nav1.img.w)} × ${Math.round(nav1.img.h)}`);
+  const gapB = await ev("(() => { const g = __gapB.slice().sort((a, b) => b - a); return { n: g.length, max: +g[0].toFixed(1) }; })()");
+  controlla(gapB.max < 50, "l'entrata del browser è fluida: nessun fotogramma oltre 50 ms", `${gapB.n} fotogrammi, il più lungo ${gapB.max} ms`);
+  await attendi(async () => (await navInfo()).onde > 0, 4000, 20);
+  const navClic = await navInfo(); await pausa(120); await foto('browser-clic');
+  await pausa(500);
+  const nav2 = await navInfo(), atteso = { x: nav2.img.x + BERSAGLI.data.x * nav2.img.w, y: nav2.img.y + BERSAGLI.data.y * nav2.img.h };
+  controlla(Math.hypot(nav2.mirino.x - atteso.x, nav2.mirino.y - atteso.y) < 3 && nav2.mirino.a > 0.9 && navClic.verbo === 'CLICCO' && navClic.det === '· Data',
+    'il mirino va dove la pagina dice che O.S.C.A.R. ha cliccato, e la riga dice cosa fa', `mirino ${nav2.mirino.x.toFixed(1)},${nav2.mirino.y.toFixed(1)} atteso ${atteso.x.toFixed(1)},${atteso.y.toFixed(1)}; «${navClic.verbo} ${navClic.det}»`);
+  await attendi(async () => (await navInfo()).verbo === 'INDICO', 4000, 50); await pausa(900);
+  const nav3 = await navInfo();
+  controlla(nav3.ganci === 1 && nav3.filo, 'indicando il pulsante le staffe restano sul bersaglio, col filo dal nucleo al mirino', `staffe ${nav3.ganci}, filo ${nav3.filo}`);
+  console.log(`misura  il browser costa ${nav3.costo?.media} ms di CPU a fotogramma (ultimi 240), al massimo ${nav3.costo?.max} ms`);
+  await foto('browser');
+  await tasto('c', 'KeyC', 67); await pausa(300); await foto('browser-colori-veri'); await tasto('c', 'KeyC', 67);
+  await fetch(`${ORIGINE}/__schermo?on=0`);
+  const perso = await attendi(async () => (await navInfo()).assente, 4000, 50);
+  await pausa(2000); await foto('browser-assente');
+  const spenta = (await navInfo()).luce;
+  const testo = await ev("[getComputedStyle(document.querySelector('#screen .nav-assente')).display, document.querySelector('#screen .nav-eta').textContent]");
+  await fetch(`${ORIGINE}/__schermo?on=1`);
+  const tornato = await attendi(async () => !(await navInfo()).assente, 4000, 50);
+  controlla(perso && testo[0] === 'flex' && /RICOLLEGO/.test(testo[1]) && spenta < 0.4 && tornato, 'senza screencast dice «segnale assente», la pagina si spegne come un fosforo e si ricollega da solo',
+    `${testo[1]}; luce dopo 2 s ${spenta} (attesa 0,34); tornato ${!!tornato}`);
+  // l'entrata fotografata: si richiude e si riapre (la foto ferma la pagina, per questo non sta nella misura di prima)
+  await ev('oscarBrowser(false); true'); await pausa(900); await ev('oscarBrowser(true); true');
+  await attendi(async () => (await navInfo()).R > 280, 2000, 5); await foto('browser-entrata');
   await attendi(async () => (await modo()) === 'idle', 12000);
   await tasto('Escape', 'Escape', 27); await pausa(800);
   // fluidità dell'entrata: gli intervalli fra i fotogrammi nei primi 2 s (criterio scritto prima del 27/11: nessuno oltre 50 ms)

@@ -5,9 +5,10 @@ import { mostraPromemoria } from './promemoria.js';
 import { showReport, hideReport, reportDock } from './report.js';
 import { avvia as avviaMoto, molla } from './fisica.js';
 import { createSchede } from './schede.js';
+import { createNavigazione } from './navigazione.js';
 avviaMoto(); // --molla, --t-molla, --lieve, --t-lieve: le transizioni CSS con la stessa fisica
 // allarme: 0 normale, 1 attenzione (arancione), 2 critico (rosso). Lo calcola aggiornaAllarme() dalle cause attive.
-const S = { mode: 'idle', audio: 0, mic: 0, split: 0, splitTarget: 0, dock: 0, dockTarget: 0, hearing: false, allarme: 0 };
+const S = { mode: 'idle', audio: 0, mic: 0, dock: 0, dockTarget: 0, hearing: false, allarme: 0 };
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -50,37 +51,37 @@ const corsiaX = molla(0), corsiaY = molla(0), ascoltoX = molla(0);
 let corsiaVia = '';
 let chiaveAttorno = '', largAscolto = 0, ultimaLarg = '', primaVolta = true, colonneDaRifare = false;
 function disegnaAttorno(t, at, dt) {
-  const docked = S.dock > 0.5, split = S.split > 0.5, R = at.R ?? at.r * 1.5, st = $('status');
+  const docked = S.dock > 0.5, naviga = document.body.classList.contains('browsing'), R = at.R ?? at.r * 1.5, st = $('status');
   if (booting) scrivi(st, `ASSEMBLING... ${Math.min(99, Math.round(scene.assembling(t) * 100))}%`);
   else scrivi(st, ear !== 'on' && S.mode === 'idle' ? (docked ? 'STATUS: MIC OFF' : `STATUS: MIC OFF  (${EAR_TEXT[ear]})`.toUpperCase()) // nell'angolo il perché uscirebbe dallo schermo
     : S.mode === 'speaking' && S.audio > 0.35 && !docked ? 'STATUS: SPEAKING  INTENSITY: HIGH' : LABELS[S.mode]);
   const media = corsia.attiva, sm = $('small'), an = $('anomalia'); // la corsia delle schede prende il posto dei dati di destra
   // anche la lunghezza dei testi: una scritta che si allunga può arrivare sopra la colonna degli eventi
   const lunghi = `${RAGGI.map((r) => r.el.textContent.length)} ${sm.classList.contains('on') && sm.textContent.length} ${an.classList.contains('on') && an.textContent.length}`;
-  const chiave = `${at.x.toFixed(1)} ${at.y.toFixed(1)} ${R.toFixed(1)} ${docked} ${split} ${media} ${innerWidth} ${innerHeight} ${lunghi}`;
-  if (chiave !== chiaveAttorno) { chiaveAttorno = chiave; mete(at, R, docked, split, media); }
+  const chiave = `${at.x.toFixed(1)} ${at.y.toFixed(1)} ${R.toFixed(1)} ${docked} ${naviga} ${media} ${innerWidth} ${innerHeight} ${lunghi}`;
+  if (chiave !== chiaveAttorno) { chiaveAttorno = chiave; mete(at, R, docked, naviga, media); }
   muovi(dt);
 }
 // Dove devono andare scritte, GIF e scheda dell'ascolto: gira solo quando cambia qualcosa
-function mete(at, R, docked, split, media) {
+function mete(at, R, docked, naviga, media) {
   document.body.classList.toggle('media', media);
   for (const r of RAGGI) {
-    if (docked) { // nell'angolo del report e della meteo: la scritta sopra gli anelli, centrata e corta, per non finire sulle schede
+    if (docked && !naviga) { // nell'angolo del report e della meteo: la scritta sopra gli anelli, centrata e corta, per non finire sulle schede
       r.ancora = null;
       if (r.stato) { r.mx.verso(at.x); r.my.verso(at.y - R - 24); r.via = ' translateX(-50%)'; }
       continue;
     }
-    // col browser il nucleo sta a sinistra: i dati uscirebbero dallo schermo o finirebbero sulla pagina, resta solo lo stato, in alto
-    const lato = r.lato, ang = (r.stato && split ? 72 : r.ang) * Math.PI / 180, c = Math.cos(ang), s = Math.sin(ang);
+    // col browser il nucleo sta nell'angolo in basso a sinistra: i dati finirebbero sulla pagina, resta solo lo stato, a destra
+    // degli anelli col suo filo (il design della navigazione)
+    const lato = r.lato, ang = (r.stato && naviga ? 35 : r.ang) * Math.PI / 180, c = Math.cos(ang), s = Math.sin(ang);
     const x0 = at.x + R * c, y0 = at.y - R * s, x1 = at.x + (R + 22) * c, y1 = at.y - (R + 22) * s;
-    r.ancora = { x0, y0, x1, y1, lato, nascosto: !r.stato && (split || (lato === 1 && media)) }; // a destra le schede
+    r.ancora = { x0, y0, x1, y1, lato, nascosto: !r.stato && (naviga || (lato === 1 && media)) }; // a destra le schede
     r.mx.verso(x1 + lato * 52); r.my.verso(y1 - 7); r.via = lato === -1 ? ' translateX(-100%)' : '';
   }
-  // La corsia delle schede: a destra degli anelli (i dati di destra si spengono); col browser sotto il nucleo, compatta; col
-  // report o la meteo sopra il nucleo nell'angolo, compatta e appoggiata dal basso. Non chiude niente.
-  corsia.modo(docked || split ? 'compatto' : 'pieno');
+  // La corsia delle schede: a destra degli anelli (i dati di destra si spengono); col browser, il report o la meteo sopra il
+  // nucleo nell'angolo, compatta e appoggiata dal basso. Non chiude niente.
+  corsia.modo(docked || naviga ? 'compatto' : 'pieno');
   if (docked) { corsiaX.verso(Math.max(16, Math.min(innerWidth - 316, at.x - 150))); corsiaY.verso(at.y - R - 66); corsiaVia = ' translateY(-100%)'; }
-  else if (split) { corsiaX.verso(Math.max(16, at.x - 150)); corsiaY.verso(at.y + R + 14); corsiaVia = ''; }
   else { corsiaX.verso(Math.max(16, Math.min(innerWidth - 316, at.x + R + 28))); corsiaY.verso(at.y - 150); corsiaVia = ''; }
   corsiaX.scritta = null;
   // La scheda dell'ascolto sotto il nucleo, centrata su di lui (col report e la meteo è una riga in basso, centrata sullo schermo)
@@ -88,7 +89,7 @@ function mete(at, R, docked, split, media) {
   // forzava un layout per fotogramma
   const chiaveLarg = `${document.body.className} ${innerWidth}`;
   if (chiaveLarg !== ultimaLarg) { ultimaLarg = chiaveLarg; largAscolto = $('ascolto').offsetWidth; }
-  ascoltoX.verso(Math.max(12, (docked ? innerWidth * 0.44 : at.x) - largAscolto / 2));
+  ascoltoX.verso(naviga ? at.x + R + 10 : Math.max(12, (docked ? innerWidth * 0.44 : at.x) - largAscolto / 2)); // col browser accanto al nucleo
   if (primaVolta) { primaVolta = false; for (const m of [...RAGGI.flatMap((r) => [r.mx, r.my]), corsiaX, corsiaY, ascoltoX]) m.salta(m.meta); }
   colonneDaRifare = true;
 }
@@ -124,7 +125,7 @@ function muovi(dt) {
 function liberaColonna() {
   const dx = $('colonna-dx');
   dx.style.top = ''; dx.style.width = '';
-  if (S.dock > 0.5 || S.split > 0.5) return; // col browser, il report o la meteo la colonna è spenta
+  if (S.dock > 0.5) return; // col browser, il report o la meteo la colonna sta dove la mette il CSS
   const scritte = [...RAGGI.map((r) => r.el), ...[$('small'), $('anomalia')].filter((e) => e.classList.contains('on')), ...(corsia.attiva ? [corsia.el] : [])];
   const cd = dx.getBoundingClientRect(), asc = $('ascolto').getBoundingClientRect();
   let sotto = cd.top;
@@ -181,22 +182,22 @@ function allarmeOlogramma(st) {
   else allarme('calcolo', 0);
 }
 
-// ---------- Pannello del browser: solo per i compiti complessi (O.S.C.A.R. lo chiede con [[mostra]]) ----------
+// ---------- Il browser a schermo intero (navigazione.js): solo per i compiti complessi (O.S.C.A.R. lo chiede con [[mostra]]) ----------
+const nav = createNavigazione({ el: $('screen'), anchor: () => scene.anchor() });
 let screenTimer = 0;
 function showScreen(on) { // si chiude 15 s dopo che O.S.C.A.R. ha finito
   clearTimeout(screenTimer);
-  if (on) { document.body.classList.add('browsing'); S.splitTarget = 1; }
-  else screenTimer = setTimeout(() => { document.body.classList.remove('browsing'); S.splitTarget = 0; }, 15000);
+  if (!on) { screenTimer = setTimeout(chiudiBrowser, 15000); return; }
+  if (!nav.aperta) { const at = scene.anchor(); nav.apri({ x: at.x, y: at.y }); } // il fronte parte dal nucleo, dov'è adesso
+  document.body.classList.add('browsing');
+  const p = nav.porto(); Object.assign(S, { dockX: p.x, dockY: p.y, dockR: p.r }); S.dockTarget = 1; // il nucleo all'attracco
 }
-const VERBS = {
-  navigate: 'Apro', navigate_back: 'Torno indietro', click: 'Clicco', type: 'Scrivo', fill_form: 'Compilo',
-  snapshot: 'Leggo la pagina', take_screenshot: 'Guardo', press_key: 'Premo un tasto', hover: 'Indico',
-  select_option: 'Scelgo', wait_for: 'Attendo', evaluate: 'Analizzo', drag: 'Trascino', find: 'Cerco nella pagina',
-};
-function showAction(name, detail) {
-  $('p-what').textContent = (VERBS[name] || name.replace(/_/g, ' ')).toUpperCase();
-  if (detail) $('p-host').textContent = '· ' + detail;
+function chiudiBrowser(subito) { // subito: un report, la meteo o l'ologramma prendono il suo posto
+  clearTimeout(screenTimer);
+  if (!document.body.classList.contains('browsing')) return;
+  document.body.classList.remove('browsing'); nav.chiudi(subito); S.dockR = undefined; S.dockTarget = 0;
 }
+const showAction = (name, detail) => nav.azione(name, detail);
 
 // File e Mac: un'etichetta discreta sotto la scritta di stato, niente pannello
 const SMALL_VERBS = { Read: 'Leggo', Write: 'Creo', Edit: 'Modifico', Glob: 'Cerco file', Grep: 'Cerco nei file',
@@ -219,13 +220,13 @@ function openReport(r) {
   chiudiOlo(); // anche l'ologramma: un report del cervello lo chiude anche nel server (server.mjs), così il cervello lo sa
   chiudiMeteo();
   sfx?.report(plan);
-  clearTimeout(screenTimer); document.body.classList.remove('browsing'); S.splitTarget = 0; // il report prende il posto del browser
+  chiudiBrowser(true); // il report prende il posto del browser
   document.body.classList.add('report'); // micro-dati e raggiera si spengono, l'ascolto diventa una riga in basso
   evento(`REPORT · ${Array.isArray(r?.blocchi) ? r.blocchi.length : 0} BLOCCHI`);
   Object.assign(S, reportDock()); S.dockTarget = 1;
 }
 function closeReport() { hideReport(); document.body.classList.remove('report'); if (!meteo?.aperto) S.dockTarget = 0; } // con la meteo il nucleo resta nell'angolo
-addEventListener('resize', () => { if (S.dockTarget) Object.assign(S, meteo?.aperto ? meteo.dock() : reportDock()); });
+addEventListener('resize', () => { if (S.dockTarget) Object.assign(S, nav.aperta ? (({ x, y, r }) => ({ dockX: x, dockY: y, dockR: r }))(nav.porto()) : meteo?.aperto ? meteo.dock() : reportDock()); });
 
 // ---------- Meteo a schermo intero (meteo/vista.js): i dati dal server con l'evento 'meteo', il radar da RainViewer ----------
 // Come il report e l'ologramma: una vista grande alla volta, il nucleo nell'angolo, e le mani accese come con l'ologramma.
@@ -242,7 +243,7 @@ function creaMeteo() { // il modulo si carica alla prima apertura: l'avvio dell'
 async function apriMeteo(dati) {
   let m;
   try { m = await creaMeteo(); } catch (e) { warn('Meteo non disponibile', 'attenzione'); console.warn(e); return; }
-  chiudiOlo(); hideReport(); document.body.classList.remove('report'); clearTimeout(screenTimer); document.body.classList.remove('browsing'); S.splitTarget = 0;
+  chiudiOlo(); hideReport(); document.body.classList.remove('report'); chiudiBrowser(true);
   const plan = m.apri(dati);
   if (!m.aperto) return;
   if (!document.body.classList.contains('meteo')) { maniDa = Math.floor(performance.now() / 1000); mani?.azzeraMisure(); }
@@ -291,7 +292,7 @@ function applicaOlogramma(st) {
 let maniDa = 0; // il secondo in cui si è aperto l'ologramma o la meteo: la misura delle mani conta da lì
 function apriOlo() {
   chiudiMeteo();
-  hideReport(); document.body.classList.remove('report'); clearTimeout(screenTimer); document.body.classList.remove('browsing'); S.splitTarget = 0;
+  hideReport(); document.body.classList.remove('report'); chiudiBrowser(true);
   document.body.classList.add('olo');
   evento('HOLO · BLENDER');
   maniDa = Math.floor(performance.now() / 1000); mani?.azzeraMisure();
@@ -571,7 +572,8 @@ async function ask(text, { agenda = false, why = '', interrotto, ripresa = null 
         else if (ev.t === 'meteo') { if (ev.chiudi) chiudiMeteo(); else apriMeteo(ev.dati); }
         else if (ev.t === 'holo') { evento(`HOLO · V${Number(ev.v) || 0}`); rileggiOlogramma(Number(ev.v)); }
         else if (ev.t === 'tool') { evento(`TOOL · ${String(ev.name).slice(0, 24)}`); showAction(ev.name, ev.detail); if (!playing) setMode('thinking'); }
-        else if (ev.t === 'page') $('p-host').textContent = '· ' + ev.detail;
+        else if (ev.t === 'page') nav.pagina(String(ev.detail || '').slice(0, 60));
+        else if (ev.t === 'fx') nav.fx(ev); // dove O.S.C.A.R. muove il mouse, clicca e scrive, dalla pagina di Google
         else if (ev.t === 'file' || ev.t === 'mac') { evento(`${ev.t === 'mac' ? 'MAC' : 'FILE'} · ${String(ev.name).slice(0, 24)}`); showSmall(ev.name, ev.detail); if (!playing) setMode('thinking'); }
         // Ricerca senza browser (WebSearch, WebFetch): un'etichetta piccola, e l'ologramma resta aperto. Dal server arriva
         // solo il tipo e, per una pagina, il nome del sito: mai le parole cercate.
@@ -921,6 +923,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') { pending = ''; clearTimeout(joinTimer); interrupt(); closeReport(); chiudiOlo(true); chiudiMeteo(); corsia.pulisci(); }
   else if (holoAperto && e.key.toLowerCase() === 'm' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) { cambiaMani(); e.preventDefault(); }
   else if (meteo?.aperto && tastoMeteo(e)) e.preventDefault();
+  else if (nav.aperta && e.key.toLowerCase() === 'c' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) { nav.colori(nav.info().olo); e.preventDefault(); } // la pagina coi colori veri, o di nuovo luce
 });
 addEventListener('pointerdown', () => { ensureAudio(); if (ear !== 'on' && ear !== 'install') prepareEar(); });
 
@@ -991,7 +994,7 @@ function disegnaLivello() {
 // ---------- Avvio ----------
 // Prove senza microfono e senza ricerca: oscarSente è una frase finita e oscarParziale una parziale, come dal riconoscimento;
 // oscarAllarme(causa, livello, testo, ms) accende un'anomalia finta
-if (DEBUG) { window.oscarCorsia = corsia; window.oscarAsk = ask; window.oscarReport = openReport; window.oscarSente = heard; window.oscarParziale = onInterim; window.oscarAllarme = allarme; window.oscarNome = isName; }
+if (DEBUG) { window.oscarCorsia = corsia; window.oscarAsk = ask; window.oscarReport = openReport; window.oscarSente = heard; window.oscarParziale = onInterim; window.oscarAllarme = allarme; window.oscarNome = isName; window.oscarNav = nav; window.oscarBrowser = (on) => (on ? showScreen(true) : chiudiBrowser(true)); }
 // oscarMeteo(dati): apre la meteo senza cervello, con i dati dati o con gli ultimi del server (GET /api/meteo); oscarVistaMeteo() per info() e gesto()
 if (DEBUG) { window.oscarMeteo = async (dati) => apriMeteo(dati || await (await fetch('/api/meteo', { cache: 'no-store' })).json()); window.oscarVistaMeteo = () => meteo; }
 if (DEBUG && params.get('wav')) await loadDebugTrack(params.get('wav'));
@@ -1035,12 +1038,12 @@ Object.defineProperty(window, '__misure', { get() {
   return { fotogrammi: nQuadri, fps: { ...statFps(ultimi), conti: ultimi.map((x) => x.n) }, ologramma: holoAperto, mani: mani ? { attive: mani.attivo, ...mani.misure } : null };
 } });
 let lastActive = 0, skip = false;
-const mollaSplit = molla(0), mollaDock = molla(0);
+const mollaDock = molla(0);
 function loop(now) {
   requestAnimationFrame(loop);
   // In attesa e senza nessuno che parla da 20 s: 20 fotogrammi al secondo bastano, la GPU (e la batteria) ringraziano.
   // L'ologramma e la meteo aperti contano come attività: a metà frequenza mani, rotazione e foto andrebbero a scatti.
-  if (booting || S.mode !== 'idle' || S.hearing || S.split > 0.01 || corsia.attiva || holoAperto || meteo?.aperto) lastActive = now;
+  if (booting || S.mode !== 'idle' || S.hearing || nav.aperta || corsia.attiva || holoAperto || meteo?.aperto) lastActive = now;
   if (now - lastActive > 20000) { skip = !skip; if (skip || now - last < 45) return; }
   contaQuadro(now);
   if (holoAperto) { last = now; return; } // davanti c'è Blender: il nucleo non si disegna e la grafica resta a Blender e alle mani
@@ -1056,11 +1059,12 @@ function loop(now) {
   leggiSpettro();
   disegnaLivello();
   if (S.mode === 'listening' && !S.hearing && !pending && performance.now() - heardAt > 4000) setMode('idle');
-  // il nucleo si sposta su due molle (fisica.js): verso il browser e nell'angolo del report o della meteo
-  S.split = mollaSplit.verso(S.splitTarget).passo(dt); S.dock = mollaDock.verso(S.dockTarget).passo(dt);
+  // il nucleo si sposta su una molla (fisica.js): nell'angolo del browser, del report o della meteo
+  S.dock = mollaDock.verso(S.dockTarget).passo(dt);
   meteo?.fotogramma(t, dt); // il globo: camera, anelli, vento e scritte, prima del render
   scene.frame(t, ((now - t0) / 1000) % 3600, dt); // orologio che riparte ogni ora: in float32 resta preciso anche dopo giorni
   disegnaAttorno(t, scene.anchor(), dt);
+  nav.passo(dt); // il browser: fronte, fotogrammi, mirino, clic
 }
 requestAnimationFrame(loop);
 setInterval(aggiornaBordi, 250); // dopo la scena: usa i fotogrammi contati

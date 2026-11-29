@@ -175,6 +175,9 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
       const name = c.name.replace('mcp__playwright__browser_', '');
       let detail = '';
       if (c.input?.url) { try { detail = new URL(c.input.url).hostname.replace(/^www\./, ''); } catch {} }
+      // il nome dell'elemento («Data», «Cerca»), non il testo scritto: sullo schermo c'è già la pagina
+      else if (typeof c.input?.element === 'string') detail = c.input.element.replace(/\s+/g, ' ').trim().slice(0, 40);
+      else if (name === 'press_key' && typeof c.input?.key === 'string') detail = c.input.key.slice(0, 20);
       T.browserActions++;
       T.emit({ t: 'tool', name, detail });
       // Rete di sicurezza: se O.S.C.A.R. non ha detto [[mostra]] ma sta facendo una ricerca lunga, il pannello si apre lo stesso
