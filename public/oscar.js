@@ -443,10 +443,13 @@ async function ensureAudio() {
 // MacBook Air, la stessa frase di Warm Agent (27 parole): col microfono suo il riconoscitore ne trascriveva 25, su questa traccia 0
 // (due giri su due). Una voce che non esce da Chrome passava intera in tutti e due i casi; insieme alla sua, col microfono suo
 // si perdeva tutta, su questa traccia arrivava intera e di O.S.C.A.R. niente.
+// Senza il controllo automatico del guadagno: con quello Chrome abbassa il cursore del microfono di macOS e non lo rialza più,
+// e il riconoscitore sente Tony sempre più piano. Misurato il 29/11 (prove/eco.mjs): da 100 a 76–88 in un giro di 12 s, a 29
+// dopo una sera di HUD acceso; senza, resta dove l'ha messo Tony.
 let micStream = null, micSource = null, micChiesto = null; // micChiesto: una richiesta sola anche se la chiedono in due
 function microfono() {
   if (micStream?.getAudioTracks()[0]?.readyState === 'live') return Promise.resolve(micStream);
-  return (micChiesto ||= navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+  return (micChiesto ||= navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } })
     .catch(() => null).then((s) => {
       micChiesto = null; micStream = s;
       if (s && micAnalyser) { micSource?.disconnect(); micSource = ctx.createMediaStreamSource(s); micSource.connect(micAnalyser); } // microfono cambiato

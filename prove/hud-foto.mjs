@@ -174,7 +174,7 @@ try {
   }
   // Riconoscimento finto: disponibile, ma non sente niente da solo
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `class FintoSR { static available() { return Promise.resolve('available'); } static install() { return Promise.resolve(true); }
-    start(t) { window.__srTraccia = t ? t.kind + ' ' + (t.getSettings?.().echoCancellation === true ? 'con AEC' : 'senza AEC') : 'nessuna'; } stop() {} abort() {} }
+    start(t) { const i = t?.getSettings?.() || {}; window.__srTraccia = t ? t.kind + ' ' + (i.echoCancellation === true ? 'con AEC' : 'senza AEC') + (i.autoGainControl === false ? '' : ' e AGC') : 'nessuna'; } stop() {} abort() {} }
     Object.defineProperty(window, 'SpeechRecognition', { value: FintoSR }); Object.defineProperty(window, 'webkitSpeechRecognition', { value: FintoSR });
     try { localStorage.setItem('oscar-mani', '0') } catch {}` });
 
@@ -188,7 +188,7 @@ try {
   // Il 28/11 col microfono suo il riconoscitore trascriveva 25 parole su 27 della voce di O.S.C.A.R. dalle casse, sulla traccia con
   // la cancellazione dell'eco 0 (prova con casse e microfono veri del MacBook Air, nel CLAUDE.md)
   const traccia = await attendi(() => ev('window.__srTraccia'), 3000);
-  controlla(traccia === 'audio con AEC', "il riconoscitore ascolta la traccia del microfono con la cancellazione dell'eco", String(traccia));
+  controlla(traccia === 'audio con AEC', "il riconoscitore ascolta la traccia del microfono con la cancellazione dell'eco, senza controllo automatico del guadagno (che abbassa il cursore di macOS)", String(traccia));
   // Nome parlato, sigla puntata e trascrizioni vicine.
   const SI = ['Oscar', 'oscar,', 'O.S.C.A.R.', 'Oskar'], NO = ['cosa', 'tasca', 'scarto', 'osare', 'mosca'];
   const nomi = await ev(`${JSON.stringify([...SI, ...NO])}.map((w) => window.oscarNome(w))`);

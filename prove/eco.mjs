@@ -3,11 +3,19 @@
 // La voce di O.S.C.A.R. la suona Chrome; quella di «Tony» la suona afplay, fuori da Chrome, come una persona nella stanza.
 // Le due frasi le dice la voce del Mac (niente crediti). Fa parlare il Mac ad alta voce per circa un minuto e mezzo e usa il
 // microfono: O.S.C.A.R. va spento prima (sentirebbe tutto), e la stanza in silenzio.
-//   node prove/eco.mjs [giri]        giri: per esempio oggi:doppio,aec:doppio (di base tutti e sei)
+//   node prove/eco.mjs [giri]        giri: per esempio agc:doppio,aec:doppio (di base sei: agc e aec con sua, fuori, doppio)
+// I modi: oggi = il riconoscitore col microfono suo (fino al 28/11); agc = sulla traccia con l'AEC e il controllo automatico
+// del guadagno (28/11); aec = sulla traccia con l'AEC, senza controllo automatico (l'HUD dal 29/11). Prima di ogni giro il
+// cursore del microfono di macOS torna a 100 (come l'ha messo Tony); la prova lo legge ogni mezzo secondo e alla fine lo
+// rimette dov'era.
 // Il modello vocale italiano lo prende dal profilo dell'HUD (runtime/hud-profile), clonato in una cartella temporanea.
 // Misurato il 28/11 (MacBook Air, casse e microfono suoi, la frase di Warm Agent da 27 parole al posto di quella del Mac):
 // col microfono suo 25 parole su 27, sulla traccia con l'AEC 0; con le due voci insieme, col microfono suo la frase di Tony
 // spariva tutta, sull'AEC arrivava intera, due giri su due.
+// Misurato il 29/11 (stesso Mac, casse al 100%): col controllo automatico il cursore del microfono scende da 100 a 76–88 in
+// ogni giro, anche con la sola voce di «Tony»; senza resta a 100, e la voce di O.S.C.A.R. resta cancellata (0 parole). Con le
+// due voci insieme invece «Tony» sparisce (0 su 10) con e senza controllo, col microfono a 100 e a 60 e con le casse al 50%;
+// col microfono a 30 passano 2–3 parole. Il 28/11 passava intera: la causa non è trovata.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -21,6 +29,9 @@ const PORTA = 4602, CDP = 9602;
 const OSCAR = 'Buonasera. I sistemi sono operativi e la batteria è al settantotto per cento. Domani a Milano pioverà dalle tre del pomeriggio, con dodici gradi.';
 const TONY = 'Aspetta, volevo dire domani mattina, prima delle nove, non stasera.';
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+const volume = () => Number(execFileSync('/usr/bin/osascript', ['-e', 'input volume of (get volume settings)']).toString()); // il cursore del microfono, 0–100
+const metti = (v) => execFileSync('/usr/bin/osascript', ['-e', `set volume input volume ${v}`]);
+const VOLUME = Number(process.env.VOLUME_MIC) || 100, volumeDiPrima = volume(); // VOLUME_MIC=60: un altro punto di partenza
 if (!HUD || !fs.existsSync(path.join(HUD, 'SODALanguagePacks'))) { console.log('Manca il modello vocale in runtime/hud-profile: apri O.S.C.A.R. una volta'); process.exit(1); }
 if (await fetch('http://localhost:4321/api/status').then((r) => r.ok, () => false)) { console.log('O.S.C.A.R. è acceso: spegnilo prima, sentirebbe la prova'); process.exit(1); }
 
@@ -41,15 +52,15 @@ window.prepara = async () => {
   return { disponibile: await SR.available({ langs: ['it-IT'], processLocally: true }), durata: buf.duration };
 };
 const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
-// oggi: come l'HUD fino al 28/11 (getUserMedia con l'AEC aperto per il livello, il riconoscitore col microfono suo); aec: sulla traccia
+// oggi: come l'HUD fino al 28/11 (getUserMedia con l'AEC aperto per il livello, il riconoscitore col microfono suo); agc e aec: sulla traccia
 window.prova = async (modo, suona) => {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: modo !== 'aec' } });
   const r = new SR(); r.lang = 'it-IT'; r.continuous = true; r.interimResults = true; r.processLocally = true;
   const finali = []; let errore = '';
   r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal && e.results[i][0].transcript.trim()) finali.push(e.results[i][0].transcript.trim()); };
   r.onerror = (e) => { errore = e.error; };
   const avviato = new Promise((ok) => { r.onaudiostart = ok; setTimeout(ok, 4000); });
-  if (modo === 'aec') r.start(stream.getAudioTracks()[0]); else r.start();
+  if (modo !== 'oggi') r.start(stream.getAudioTracks()[0]); else r.start();
   await avviato; await pausa(800);
   const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
   if (suona) src.start();
@@ -78,22 +89,27 @@ try {
   const p = await valuta('prepara()');
   console.log(`riconoscitore locale: ${p.disponibile}; frase di O.S.C.A.R. ${p.durata?.toFixed(1)} s, ${parole(OSCAR).length} parole; di Tony ${parole(TONY).length} parole`);
   const ris = {};
-  for (const giro of (process.argv[2] || 'oggi:sua,aec:sua,oggi:fuori,aec:fuori,oggi:doppio,aec:doppio').split(',')) {
+  for (const giro of (process.argv[2] || 'agc:sua,aec:sua,agc:fuori,aec:fuori,agc:doppio,aec:doppio').split(',')) {
     const [modo, come] = giro.split(':');
+    metti(VOLUME);
+    const letti = [], lettore = setInterval(() => letti.push(volume()), 500);
     const attesa = valuta(`prova(${JSON.stringify(modo)}, ${come !== 'fuori'})`);
     if (come !== 'sua') { await pausa(come === 'doppio' ? 4500 : 2500); spawn('/usr/bin/afplay', [path.join(LAVORO, 'tony.aiff')]); }
     const r = await attesa, testo = (r.finali || []).join(' ');
-    ris[giro] = { oscar: dellaFrase(testo, OSCAR), tony: dellaFrase(testo, TONY) };
-    console.log(`${giro.padEnd(12)} O.S.C.A.R. ${ris[giro].oscar}, Tony ${ris[giro].tony}${r.errore ? `, errore ${r.errore}` : ''}  «${testo.slice(0, 140)}»`);
+    clearInterval(lettore); letti.push(volume());
+    ris[giro] = { oscar: dellaFrase(testo, OSCAR), tony: dellaFrase(testo, TONY), volume: Math.min(...letti), fine: letti.at(-1) };
+    console.log(`${giro.padEnd(12)} O.S.C.A.R. ${ris[giro].oscar}, Tony ${ris[giro].tony}, microfono ${VOLUME} → minimo ${ris[giro].volume}, fine ${ris[giro].fine}${r.errore ? `, errore ${r.errore}` : ''}  «${testo.slice(0, 140)}»`);
     await pausa(1500);
   }
   const N = parole(TONY).length;
-  if (ris['aec:sua']) esito(ris['aec:sua'].oscar <= 2, "sulla traccia con l'AEC il riconoscitore non sente la voce di O.S.C.A.R.", `${ris['aec:sua'].oscar} parole (col microfono suo ${ris['oggi:sua']?.oscar ?? '?'})`);
+  if (ris['aec:sua']) esito(ris['aec:sua'].oscar <= 2, "sulla traccia con l'AEC il riconoscitore non sente la voce di O.S.C.A.R.", `${ris['aec:sua'].oscar} parole (col controllo automatico ${ris['agc:sua']?.oscar ?? '?'})`);
   if (ris['aec:fuori']) esito(ris['aec:fuori'].tony >= 0.8 * N, 'una voce fuori da Chrome passa intera', `${ris['aec:fuori'].tony} su ${N}`);
-  if (ris['aec:doppio']) esito(ris['aec:doppio'].tony >= 0.8 * N && ris['aec:doppio'].oscar <= 2, "con le due voci insieme sente Tony e non O.S.C.A.R.", `Tony ${ris['aec:doppio'].tony} su ${N}, O.S.C.A.R. ${ris['aec:doppio'].oscar} (col microfono suo: Tony ${ris['oggi:doppio']?.tony ?? '?'}, O.S.C.A.R. ${ris['oggi:doppio']?.oscar ?? '?'})`);
+  const aec = Object.entries(ris).filter(([g]) => g.startsWith('aec:'));
+  if (aec.length) esito(aec.every(([, v]) => v.volume >= VOLUME - 1), 'sulla traccia senza controllo automatico il cursore del microfono resta fermo', aec.map(([g, v]) => `${g} ${v.volume}`).join(', ') + ` (col controllo: ${Object.entries(ris).filter(([g]) => g.startsWith('agc:')).map(([g, v]) => `${g} ${v.volume}`).join(', ') || '?'})`);
+  if (ris['aec:doppio']) esito(ris['aec:doppio'].tony >= 0.8 * N && ris['aec:doppio'].oscar <= 2, "con le due voci insieme sente Tony e non O.S.C.A.R.", `Tony ${ris['aec:doppio'].tony} su ${N}, O.S.C.A.R. ${ris['aec:doppio'].oscar} (col controllo automatico: Tony ${ris['agc:doppio']?.tony ?? '?'}, O.S.C.A.R. ${ris['agc:doppio']?.oscar ?? '?'})`);
   sock.close();
 } finally {
-  chrome.kill('SIGTERM'); server.close();
+  chrome.kill('SIGTERM'); server.close(); metti(volumeDiPrima);
   await pausa(1500);
   fs.rmSync(LAVORO, { recursive: true, force: true });
   console.log(`${ok} passati, ${ko} falliti`);
