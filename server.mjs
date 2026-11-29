@@ -113,7 +113,7 @@ async function openBrowserWindow() {
   launchChrome([`--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${path.join(RUNTIME, 'browser-profile')}`,
     // dietro all'HUD a schermo intero la finestra è coperta: senza questi Chrome smetterebbe di disegnarla
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-    '--window-size=1280,900', ...posizioneGoogle(), 'about:blank']);
+    '--window-size=1440,840', ...posizioneGoogle(), 'about:blank']); // la pagina circa 1440 × 750: le proporzioni della vista a schermo intero dell'HUD
   for (let i = 0; i < 40; i++) { if (await cdpAlive()) { startScreencast(); return true; } await sleep(250); }
   console.error('[chrome] la finestra di Google non risponde');
   return false;
@@ -126,6 +126,15 @@ function writeFrame(res, jpg) {
   if (res.writableLength > 2e6) return; // conta solo l'ultimo fotogramma
   res.write(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpg.length}\r\n\r\n`);
   res.write(jpg); res.write('\r\n');
+}
+// Un segnale di browser-fx.js: solo tipi noti e numeri, in frazioni della finestra (la pagina potrebbe chiamarla anche lei)
+function fxDallaPagina(payload) {
+  let o;
+  try { o = JSON.parse(String(payload).slice(0, 400)); } catch { return null; }
+  if (!['muovi', 'clic', 'tasto'].includes(o?.tipo)) return null;
+  const e = { t: 'fx', tipo: o.tipo };
+  for (const k of ['x', 'y', 'bx', 'by', 'bw', 'bh', 'px', 'py']) if (Number.isFinite(o[k])) e[k] = Math.round(Math.min(1e5, Math.max(-1e5, o[k])) * 1e4) / 1e4;
+  return o.tipo === 'tasto' || (Number.isFinite(e.x) && Number.isFinite(e.y)) ? e : null;
 }
 async function startScreencast() {
   if (castWs) return;
@@ -165,6 +174,12 @@ async function startScreencast() {
     } else if (m.method === 'Target.attachedToTarget' && m.params.targetInfo.targetId === castTarget) {
       session = m.params.sessionId;
       send('Page.startScreencast', { format: 'jpeg', quality: 70, maxWidth: 1600, maxHeight: 1000 }, session);
+      // dove O.S.C.A.R. muove il mouse, clicca e scrive: browser-fx.js lo dice a questa funzione, l'HUD lo disegna. Senza
+      // Runtime.enable le chiamate non arrivano (provato il 30/11); gli altri eventi di Runtime si ignorano
+      send('Runtime.addBinding', { name: '__oscarFx' }, session); send('Runtime.enable', {}, session);
+    } else if (m.method === 'Runtime.bindingCalled' && m.sessionId === session && m.params.name === '__oscarFx') {
+      const e = fxDallaPagina(m.params.payload);
+      if (e) brain.notify(e);
     } else if (m.method === 'Page.screencastFrame' && m.sessionId === session) {
       send('Page.screencastFrameAck', { sessionId: m.params.sessionId }, session);
       lastFrame = Buffer.from(m.params.data, 'base64');

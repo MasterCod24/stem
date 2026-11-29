@@ -39,7 +39,7 @@ function angolo(Wp, Hp) {
 const DOCK = angolo(W, H);
 
 // t: secondi della formazione, fermi (null: scorrono da 10 s, formazione finita). audio/mic 'auto': voce finta.
-// allarme: 0 normale, 1 attenzione (arancione), 2 critico (rosso). split: browser aperto a destra. dock: nell'angolo.
+// allarme: 0 normale, 1 attenzione (arancione), 2 critico (rosso). dock: nell'angolo del report; porto: nell'angolo del browser (dal 30/11).
 const TUTTI = {
   'formazione-02': { t: 0.2 },  // tempi dell'avvio del 27/11 (TIMING: goccia fatta a 0,85 s, pronto a 1,45 s)
   'formazione-05': { t: 0.5 },
@@ -51,7 +51,7 @@ const TUTTI = {
   parla: { mode: 'speaking', audio: 'auto' },
   'allarme-1': { mode: 'idle', allarme: 1 },
   'allarme-2': { mode: 'thinking', allarme: 2 },
-  browser: { mode: 'thinking', split: 1 },
+  browser: { mode: 'thinking', dock: 1, porto: true },
   angolo: { mode: 'speaking', audio: 'auto', dock: 1 },
 };
 const NOMI = arg('stati', Object.keys(TUTTI).join(',')).split(',').filter((n) => TUTTI[n]);
@@ -61,13 +61,14 @@ const PAGINA = `<!doctype html><html lang="it"><head><meta charset="utf-8"><titl
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 </head><body><canvas id="gl"></canvas><script type="module">
 const { createScene, TIMING } = await import('/m/${encodeURIComponent(path.basename(MODULO))}');
-const S = { mode: 'idle', audio: 0, mic: 0, split: 0, splitTarget: 0, dock: 0, dockTarget: 0, dockX: ${DOCK.dockX}, dockY: ${DOCK.dockY}, hearing: false, allarme: 0 };
+const S = { mode: 'idle', audio: 0, mic: 0, dock: 0, dockTarget: 0, dockX: ${DOCK.dockX}, dockY: ${DOCK.dockY}, hearing: false, allarme: 0 };
 const st = { t: null, audio: null, mic: null };
 window.__imposta = (o) => {
   st.t = o.t ?? null; st.audio = o.audio ?? null; st.mic = o.mic ?? null;
   S.mode = o.mode || 'idle'; S.hearing = !!o.hearing; S.allarme = o.allarme || 0;
-  S.splitTarget = o.split || 0; S.dockTarget = o.dock || 0;
-  if (o.subito) { S.split = S.splitTarget; S.dock = S.dockTarget; }
+  S.dockTarget = o.dock || 0; // il browser: a (110, altezza − 80) con l'anello esterno di 76 punti, come navigazione.js
+  Object.assign(S, o.porto ? { dockX: 110, dockY: innerHeight - 80, dockR: 76 } : { dockX: ${DOCK.dockX}, dockY: ${DOCK.dockY}, dockR: undefined });
+  if (o.subito) S.dock = S.dockTarget;
   return true;
 };
 window.__S = S; window.__TIMING = TIMING;
@@ -83,7 +84,6 @@ function passo(now, dt) {
   const t = st.t ?? clock + 10;
   S.audio = st.audio === 'auto' ? voce(clock) : Number(st.audio) || 0;
   S.mic = st.mic === 'auto' ? 0.55 * voce(clock * 0.8 + 3) : Number(st.mic) || 0;
-  S.split += (S.splitTarget - S.split) * Math.min(1, dt * 2.5);
   S.dock += (S.dockTarget - S.dock) * Math.min(1, dt * 6);
   scene.frame(t, clock % 3600, dt);
 }
@@ -208,7 +208,7 @@ try {
   for (const nome of NOMI) {
     const o = TUTTI[nome];
     await ev(`window.__imposta(${JSON.stringify(o)})`);
-    await pausa(PAUSA * 1000 + (o.split || o.dock ? 1500 : 0));
+    await pausa(PAUSA * 1000 + (o.dock ? 1500 : 0));
     const file = await foto(nome);
     const da = Math.ceil((await ev('window.__ora()')) / 1000) + 1; // dal prossimo secondo intero
     await pausa((SECONDI + 2) * 1000);

@@ -555,17 +555,15 @@ export async function createScene(canvas, S) {
     layout();
   });
 
-  // Dove sta il nucleo: al centro; col browser nella colonna sinistra (bordo dell'anello entro 0,40·W); nell'angolo del
-  // report con l'anello esterno di 100 punti al massimo. split e dock arrivano da molle (oscar.js): un filo oltre 0..1 è
-  // il rimbalzo, e si lascia vedere.
+  // Dove sta il nucleo: al centro; nell'angolo del report con l'anello esterno di 100 punti al massimo, o di S.dockR punti
+  // (il browser: 76). dock arriva da una molla (oscar.js): un filo oltre 0..1 è il rimbalzo, e si lascia vedere.
   const lay = { x: 0, y: CY, s: 1 };
   const corsa = (x) => Math.min(1.1, Math.max(-0.1, x || 0));
   function place() {
-    const split = corsa(S.split), dock = corsa(S.dock), ppu = H * k, halfW = aspect * 0.5 / k, colW = 0.40 * 2 * halfW;
-    const sSplit = Math.min(0.88, (colW - 0.06) / (2 * RO));
-    let x = (-halfW + colW / 2) * split, y = CY, s = 1 + (sSplit - 1) * split;
+    const dock = corsa(S.dock), ppu = H * k;
+    let x = 0, y = CY, s = 1;
     const cellW = 2 * (W * 0.956 - 132) / 12 + 12, cellH = 2 * (H * 0.914 - 60) / 6 + 12;
-    const sDock = Math.max(20, Math.min(100, 0.45 * cellW, 0.4 * cellH - 8)) / (RO * ppu);
+    const sDock = (S.dockR || Math.max(20, Math.min(100, 0.45 * cellW, 0.4 * cellH - 8))) / (RO * ppu);
     const dx = ((S.dockX ?? W) - W / 2) / ppu, dy = (H / 2 - (S.dockY ?? H)) / ppu;
     x += (dx - x) * dock; y += (dy - y) * dock; s += (sDock - s) * dock;
     lay.x = x; lay.y = y; lay.s = Math.max(0.02, s);

@@ -75,10 +75,12 @@
   #eventi { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; white-space: pre; }
   #eventi div { transition: opacity var(--t-lieve) var(--lieve), transform var(--t-molla) var(--molla); }
   @starting-style { #eventi div { opacity: 0; transform: translateX(14px); } }
-  /* Spenti col report, la meteo e l'ologramma (hanno le loro barre), e col browser la colonna che finirebbe sulla pagina.
-     !important: le opacità sopra sono per ID e vincerebbero */
+  /* Spenti col report, la meteo e l'ologramma (hanno le loro barre), e col browser i dati a raggiera, che finirebbero sulla
+     pagina. !important: le opacità sopra sono per ID e vincerebbero */
   body.olo .bordo, body.report .bordo, body.meteo .bordo, body.olo #fili, body.report #fili, body.meteo #fili, body.olo .raggio, body.report .raggio, body.meteo .raggio,
-  body.browsing #colonna-dx, body.browsing .raggio { opacity: 0 !important; }
+  body.browsing .raggio { opacity: 0 !important; }
+  /* Col browser gli eventi restano, sotto la pagina a destra: le ultime otto righe */
+  body.browsing #colonna-dx { top: auto; bottom: 14px; height: 8.4em; opacity: .85; }
   /* All'avvio si vede solo la goccia che si forma: dati, fili e bordi arrivano quando gli anelli ci sono (ready) */
   body:not(.ready) .bordo, body:not(.ready) #fili, body:not(.ready) .raggio { opacity: 0 !important; }
 
@@ -100,7 +102,7 @@
   @keyframes cursore { 50% { opacity: 0; } }
   #livello { position: relative; height: 1px; margin-top: 10px; background: var(--ciano-velo); }
   #livello i { position: absolute; inset: 0; background: var(--ciano); box-shadow: 0 0 6px var(--ciano); transform-origin: 0 50%; transform: scaleX(0); }
-  body.browsing #ascolto { width: min(30vw, 440px); }
+  body.browsing #ascolto { bottom: 14px; width: min(48vw, 704px); }
   /* Col report, l'ologramma o la meteo: una riga sola nella fascia in basso, sotto le schede, e solo quando c'è una frase */
   body.olo #ascolto, body.report #ascolto, body.meteo #ascolto { bottom: 2px; width: min(70vw, 1000px); padding: 3px 0 4px; background: none; opacity: 0; }
   body.olo #ascolto.on, body.report #ascolto.on, body.meteo #ascolto.on { opacity: 1; }
@@ -144,21 +146,31 @@
   #schede[data-modo="compatto"] .nome { font-size: 14px; }
   #schede[data-modo="compatto"] .numeri li:nth-child(n+3) { display: none; }
 
-  /* Il browser dentro l'HUD: solo per i compiti complessi */
-  #screen { position: fixed; right: 3.5vw; top: 50%; width: 55vw; transform: translate(3vw, -50%); opacity: 0;
-    transition: opacity var(--t-lieve) var(--lieve), transform var(--t-molla) var(--molla); pointer-events: none; }
-  body.browsing #screen { opacity: 1; transform: translate(0, -50%); }
-  #screen .head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font: 400 9.5px/1 var(--mono); letter-spacing: .22em; color: var(--ciano);
-    text-shadow: var(--bagliore); }
-  #screen .live { width: 6px; height: 6px; border-radius: 50%; background: var(--ciano); box-shadow: 0 0 10px var(--ciano); animation: live 1.6s ease-in-out infinite; }
-  @keyframes live { 50% { opacity: .25; } }
-  #screen .frame { position: relative; aspect-ratio: 1280 / 760; overflow: hidden; background: #01070a;
-    box-shadow: 0 0 60px rgba(62, 230, 255, .1); outline: 1px solid rgba(62, 230, 255, .14);
-    clip-path: inset(0 100% 0 0); transition: clip-path var(--t-molla) var(--molla); }
-  body.browsing #screen .frame { clip-path: inset(0 0 0 0); }
-  #screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
-  #screen .scan { position: absolute; inset: 0; pointer-events: none;
-    background: repeating-linear-gradient(0deg, rgba(120, 240, 255, .035) 0 1px, transparent 1px 3px); }
+  /* Il browser a schermo intero (navigazione.js): la pagina proiettata come luce, la riga di quello che fa, il flusso e, senza
+     fotogrammi, il segnale assente in arancione. La pagina e la luce si sommano allo schermo (screen): il nucleo resta visibile */
+  #screen { position: fixed; inset: 0; display: none; pointer-events: none; }
+  #screen.aperta { display: block; }
+  #screen .nav-pagina { position: absolute; display: block; mix-blend-mode: screen; }
+  #screen .nav-luce { position: absolute; left: 0; top: 0; width: 100%; height: 100%; mix-blend-mode: screen; }
+  #screen.veri .nav-pagina, #screen.veri .nav-luce { mix-blend-mode: normal; }
+  #screen .nav-staffa { position: absolute; left: 0; top: 0; width: 12px; height: 12px; box-sizing: border-box; border: 0 solid rgba(62, 230, 255, .85); }
+  #screen .nav-staffa:nth-of-type(1) { border-left-width: 1px; border-top-width: 1px; }
+  #screen .nav-staffa:nth-of-type(2) { border-right-width: 1px; border-top-width: 1px; }
+  #screen .nav-staffa:nth-of-type(3) { border-left-width: 1px; border-bottom-width: 1px; }
+  #screen .nav-staffa:nth-of-type(4) { border-right-width: 1px; border-bottom-width: 1px; }
+  #screen .nav-azione { position: absolute; left: 40px; top: 33px; display: flex; align-items: baseline; gap: 10px; font: 400 9.5px/1 var(--mono);
+    letter-spacing: .22em; white-space: nowrap; color: var(--ciano); text-shadow: var(--bagliore); }
+  #screen .nav-det { color: rgba(182, 248, 255, .8); text-shadow: none; }
+  #screen .nav-spia { position: absolute; left: -14px; top: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--ciano); box-shadow: 0 0 9px var(--ciano); }
+  #screen .nav-flusso { position: absolute; right: 24px; top: 34px; font: 400 8.5px/1 var(--mono); letter-spacing: .14em; color: rgba(150, 222, 238, .78); white-space: nowrap; }
+  #screen .nav-assente { position: absolute; left: 24px; right: 24px; top: 56px; bottom: 156px; display: none; align-items: center; justify-content: center; }
+  #screen .nav-assente div { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 22px; background: rgba(0, 0, 0, .72); }
+  #screen .nav-assente b { font: 400 10.5px/1 var(--mono); letter-spacing: .2em; color: var(--arancio); text-shadow: 0 0 8px rgba(255, 155, 51, .7); }
+  #screen .nav-eta { font: 400 8.5px/1.45 var(--mono); letter-spacing: .14em; color: rgba(150, 222, 238, .85); }
+  #screen.senza .nav-assente { display: flex; }
+  #screen.senza .nav-spia { background: var(--arancio); box-shadow: 0 0 9px var(--arancio); }
+  #screen.senza .nav-azione span { display: none; }
+  #screen.senza .nav-azione::after { content: '▲ SEGNALE ASSENTE'; color: var(--arancio); text-shadow: 0 0 8px rgba(255, 155, 51, .7); }
 
   /* Report a schermo intero (report.js): moduli trasparenti con gli angoli a staffa. Le schede entrano su molle, in ordine
      di distanza dal protagonista, come un fronte d'onda */
@@ -267,12 +279,13 @@
   </section>
 
 
-  <div id="screen">
-    <div class="head"><span class="live"></span><span id="p-what">BROWSER</span><span id="p-host"></span></div>
-    <div class="frame staffe">
-      <img src="/api/screen" alt="">
-      <div class="scan"></div>
-    </div>
+  <div id="screen" aria-hidden="true">
+    <canvas class="nav-pagina"></canvas>
+    <i class="nav-staffa"></i><i class="nav-staffa"></i><i class="nav-staffa"></i><i class="nav-staffa"></i>
+    <div class="nav-azione"><i class="nav-spia"></i><span class="nav-verbo"></span><span class="nav-det"></span></div>
+    <div class="nav-flusso"></div>
+    <div class="nav-assente"><div><b>▲ SEGNALE ASSENTE</b><span class="nav-eta"></span></div></div>
+    <canvas class="nav-luce"></canvas>
   </div>
 
   <aside id="promemoria" aria-label="Promemoria" hidden>
