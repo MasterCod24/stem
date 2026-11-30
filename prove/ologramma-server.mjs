@@ -16,6 +16,7 @@ import zlib from 'node:zlib';
 import { MODELLO_MANI } from '../public/ologramma/mani.js';
 import { MATERIALI } from '../public/ologramma/materiali.js';
 import { FACCE } from '../public/ologramma/forme.js';
+import { apriAgenda } from '../agenda.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORTA = 4422, PW = 8932, CDP = 9334, VUOTA = 4498; // VUOTA: nessuno ascolta, per lo strumento senza server
@@ -217,6 +218,17 @@ if (esito(Boolean(claude), 'il processo claude del cervello è partito')) {
 titolo('Sicurezza delle richieste');
 let r = await chiedi('GET', '/api/status');
 esito(r.codice === 200 && Number.isInteger(r.j?.ologramma), '/api/status da curl risponde e riporta ologramma', `ologramma: ${r.j?.ologramma}`);
+// Per i pannelli dell'HUD (30/11): modello ed effort del cervello, e i promemoria delle prossime 12 ore, coi testi tagliati a 40
+{
+  const ag = apriAgenda(CASA), ora = Date.now();
+  const ids = [ag.add('bere un bicchiere d\'acqua e poi chiamare la nonna per gli auguri di Natale', ora + 30 * 60_000), ag.add('fra tredici ore', ora + 13 * 3600_000)];
+  const st = (await chiedi('GET', '/api/status')).j;
+  ag.remove(ids); ag.chiudi();
+  const p = st?.prossimi;
+  esito(typeof st?.cervello?.modello === 'string' && typeof st?.cervello?.effort === 'string' && Number.isFinite(st?.cervello?.contesto)
+    && Array.isArray(p) && p.length === 1 && p[0].cosa.length === 40 && Math.abs(p[0].quando - (ora + 30 * 60_000)) < 1,
+    "/api/status dà all'HUD modello, effort e contesto del cervello, e solo i promemoria delle prossime 12 ore", JSON.stringify({ cervello: st?.cervello, prossimi: p }));
+}
 const LOG = path.join(CASA, 'ascolto.log');
 r = await chiedi('GET', '/api/status?hud=1&ear=on&lock=0&rec=ear&mic=0.100&mode=idle', { intestazioni: { 'sec-fetch-site': 'cross-site' } });
 const r2 = await chiedi('HEAD', '/api/status?hud=1&ear=on', { intestazioni: { 'sec-fetch-site': 'cross-site' } });

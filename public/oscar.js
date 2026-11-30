@@ -1,11 +1,12 @@
-// O.S.C.A.R. — l'HUD: ascolto sempre acceso, voce, pannello del browser, GIF, suoni, ologramma, la scheda dell'ascolto,
-// i dati a raggiera e i micro-dati ai bordi. La grafica (sfera e anelli) sta in nucleo.js.
+// O.S.C.A.R. — l'HUD: ascolto sempre acceso, voce, browser, suoni, ologramma, la scheda dell'ascolto e la scritta di stato.
+// La grafica (goccia e anelli) sta in nucleo.js, i pannelli attorno (nastro del tempo, ingresso, cervello, sistema) in fui.js.
 import { NOME, norm, isName, unisciSigla } from './nome.js';
 import { mostraPromemoria } from './promemoria.js';
 import { showReport, hideReport, reportDock } from './report.js';
 import { avvia as avviaMoto, molla } from './fisica.js';
 import { createSchede } from './schede.js';
 import { createNavigazione } from './navigazione.js';
+import { createFui } from './fui.js';
 avviaMoto(); // --molla, --t-molla, --lieve, --t-lieve: le transizioni CSS con la stessa fisica
 // allarme: 0 normale, 1 attenzione (arancione), 2 critico (rosso). Lo calcola aggiornaAllarme() dalle cause attive.
 const S = { mode: 'idle', audio: 0, mic: 0, dock: 0, dockTarget: 0, hearing: false, allarme: 0 };
@@ -14,8 +15,8 @@ const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
 const dbg = (...a) => { if (DEBUG) (window.__earLog ||= []).push(`${(performance.now() / 1000).toFixed(1)}s ${a.join(' ')}`); };
 
-// ---------- Stato: la scritta "STATUS" sugli anelli ----------
-const LABELS = { idle: 'STATUS: LISTENING', listening: 'STATUS: LISTENING', thinking: 'STATUS: PROCESSING', speaking: 'STATUS: SPEAKING' };
+// ---------- Stato: la scritta sotto gli anelli ----------
+const LABELS = { idle: 'IN ATTESA', listening: 'TI ASCOLTO', thinking: 'ELABORO', speaking: 'PARLO' };
 let booting = true;
 function setMode(m) {
   if (S.mode !== m && sfx) { if (m === 'thinking') sfx.think?.(true); else if (S.mode === 'thinking') sfx.think?.(false); }
@@ -27,19 +28,13 @@ function setMode(m) {
 }
 const scrivi = (el, testo) => { if (el.textContent !== testo) el.textContent = testo; }; // riscrivere lo stesso testo rifà il layout
 
-// ---------- Attorno al nucleo: scritta di stato e dati a raggiera, con i fili che partono dall'anello più esterno ----------
-// anchor() di nucleo.js: centro (x, y), raggio della goccia r e dell'anello più esterno R, in pixel CSS.
-// I dati stanno su raggi fissi: angolo in gradi (0 a destra, in senso antiorario); lato 1 scritta a destra, -1 a sinistra.
-// Ogni scritta è una massa su una molla (fisica.js) agganciata al suo punto: quando il nucleo si sposta lo segue con un filo
-// di ritardo e il filo si tende; quando è ferma non costa niente.
-const RAGGI = [
-  { el: $('status'), ang: 38, lato: 1, stato: true },
-  { el: $('d-voce'), ang: 6, lato: 1 },
-  { el: $('d-latenza'), ang: -30, lato: 1 },
-  { el: $('d-ascolto'), ang: 150, lato: -1 },
-  { el: $('d-sistemi'), ang: 186, lato: -1 },
-  { el: $('d-grafica'), ang: 220, lato: -1 },
-];
+// ---------- Attorno al nucleo: la scritta di stato, col filo che parte dall'anello più esterno ----------
+// anchor() di nucleo.js: centro (x, y), raggio della goccia r, del quadrante del turno Rg e dell'anello più esterno R, in
+// pixel CSS. A casa la scritta sta sotto gli anelli, centrata; col browser a destra degli anelli nell'angolo, a 35°; col
+// report e la meteo sopra. È una massa su una molla (fisica.js) agganciata al suo punto: quando il nucleo si sposta lo segue
+// con un filo di ritardo e il filo si tende; quando è ferma non costa niente. I dati a raggiera di prima (voce, risposta,
+// ingresso audio, sistemi, fotogrammi) sono nei pannelli di fui.js, coi loro numeri.
+const RAGGI = [{ el: $('status'), ang: 35, lato: 1, stato: true }];
 const SVG = 'http://www.w3.org/2000/svg';
 for (const r of RAGGI) { // un filo e un punto per dato, e la molla della scritta
   r.filo = document.createElementNS(SVG, 'polyline'); r.punto = document.createElementNS(SVG, 'circle');
@@ -49,18 +44,47 @@ for (const r of RAGGI) { // un filo e un punto per dato, e la molla della scritt
 const corsia = createSchede(); // le schede di quello che O.S.C.A.R. nomina mentre parla (schede.js)
 const corsiaX = molla(0), corsiaY = molla(0), ascoltoX = molla(0);
 let corsiaVia = '';
-let chiaveAttorno = '', largAscolto = 0, ultimaLarg = '', primaVolta = true, colonneDaRifare = false;
+let chiaveAttorno = '', largAscolto = 0, ultimaLarg = '', primaVolta = true;
 function disegnaAttorno(t, at, dt) {
   const docked = S.dock > 0.5, naviga = document.body.classList.contains('browsing'), R = at.R ?? at.r * 1.5, st = $('status');
-  if (booting) scrivi(st, `ASSEMBLING... ${Math.min(99, Math.round(scene.assembling(t) * 100))}%`);
-  else scrivi(st, ear !== 'on' && S.mode === 'idle' ? (docked ? 'STATUS: MIC OFF' : `STATUS: MIC OFF  (${EAR_TEXT[ear]})`.toUpperCase()) // nell'angolo il perché uscirebbe dallo schermo
-    : S.mode === 'speaking' && S.audio > 0.35 && !docked ? 'STATUS: SPEAKING  INTENSITY: HIGH' : LABELS[S.mode]);
+  if (booting) scrivi(st, `AVVIO ${Math.min(99, Math.round(scene.assembling(t) * 100))}%`);
+  else scrivi(st, ear !== 'on' && S.mode === 'idle' ? (docked ? 'MICROFONO SPENTO' : `MICROFONO SPENTO  (${EAR_TEXT[ear]})`.toUpperCase()) // nell'angolo il perché uscirebbe dallo schermo
+    : S.mode === 'idle' && finestraAperta() > 0 ? 'PARLA PURE, SENZA NOME' : LABELS[S.mode]); // la finestra: lo dice anche l'arco verde
   const media = corsia.attiva, sm = $('small'), an = $('anomalia'); // la corsia delle schede prende il posto dei dati di destra
   // anche la lunghezza dei testi: una scritta che si allunga può arrivare sopra la colonna degli eventi
   const lunghi = `${RAGGI.map((r) => r.el.textContent.length)} ${sm.classList.contains('on') && sm.textContent.length} ${an.classList.contains('on') && an.textContent.length}`;
   const chiave = `${at.x.toFixed(1)} ${at.y.toFixed(1)} ${R.toFixed(1)} ${docked} ${naviga} ${media} ${innerWidth} ${innerHeight} ${lunghi}`;
   if (chiave !== chiaveAttorno) { chiaveAttorno = chiave; mete(at, R, docked, naviga, media); }
   muovi(dt);
+  disegnaGiro(at, docked || naviga);
+}
+// ---------- Il quadrante del turno (nucleo.js): l'arco dall'alto in senso orario dice una cosa vera per volta, e in punta
+// la sua etichetta. La finestra per parlare senza nome che si svuota in 15 s (verde acqua, come «per O.S.C.A.R.»), i secondi
+// del pensiero (un giro al minuto), la frase che sta dicendo. Niente arco quando non c'è niente da dire.
+const giro = { modo: null, f: 0 }, elGiro = $('giro');
+S.giro = giro;
+let giroScritto = '';
+const virgola = (x, d = 1) => x.toFixed(d).replace('.', ',');
+const finestraAperta = (ora = performance.now()) => ((S.mode === 'idle' || S.mode === 'listening') && ear === 'on' && ora - lastReplyAt < FINESTRA_MS ? 1 - (ora - lastReplyAt) / FINESTRA_MS : 0);
+function disegnaGiro(at, via) {
+  const ora = performance.now(), fin = finestraAperta(ora);
+  let testo = '';
+  giro.modo = null; giro.f = 0;
+  if (S.mode === 'speaking' && inOnda?.gen === generation && inOnda.partita) {
+    giro.modo = 'parla'; giro.f = Math.min(1, (ora - inOnda.partita) / 1000 / Math.max(0.05, inOnda.durata));
+    testo = Number.isInteger(inOnda.n) ? `FRASE ${inOnda.n + 1}` : 'FRASE';
+  } else if (S.mode === 'thinking' && giroTurno && !giroTurno.fine) {
+    const s = (ora - giroTurno.da) / 1000; giro.modo = 'pensa'; giro.f = (s % 60) / 60; testo = `${virgola(s)} S`;
+  } else if (fin > 0) { giro.modo = 'finestra'; giro.f = fin; testo = `${Math.ceil(fin * FINESTRA_MS / 1000)} S`; } // cosa vuol dire lo dice la scritta di stato
+  if (via || booting) testo = '';
+  const th = giro.f * 2 * Math.PI, rr = (at.R ?? at.r * 1.5) + 16, sn = Math.sin(th);
+  const x = at.x + rr * sn, y = at.y - rr * Math.cos(th);
+  const k = `${testo} ${giro.modo} ${x.toFixed(1)} ${y.toFixed(1)}`;
+  if (k === giroScritto) return;
+  giroScritto = k;
+  scrivi(elGiro, testo);
+  elGiro.classList.toggle('on', Boolean(testo)); elGiro.classList.toggle('finestra', giro.modo === 'finestra');
+  if (testo) elGiro.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${sn < -0.05 ? '-100%' : sn > 0.05 ? '0' : '-50%'}, -50%)`;
 }
 // Dove devono andare scritte, GIF e scheda dell'ascolto: gira solo quando cambia qualcosa
 function mete(at, R, docked, naviga, media) {
@@ -71,18 +95,23 @@ function mete(at, R, docked, naviga, media) {
       if (r.stato) { r.mx.verso(at.x); r.my.verso(at.y - R - 24); r.via = ' translateX(-50%)'; }
       continue;
     }
-    // col browser il nucleo sta nell'angolo in basso a sinistra: i dati finirebbero sulla pagina, resta solo lo stato, a destra
-    // degli anelli col suo filo (il design della navigazione)
-    const lato = r.lato, ang = (r.stato && naviga ? 35 : r.ang) * Math.PI / 180, c = Math.cos(ang), s = Math.sin(ang);
+    if (!naviga) { // a casa: sotto gli anelli, centrata, col filo che scende dall'anello esterno
+      r.ancora = { x0: at.x, y0: at.y + R, x1: at.x, y1: at.y + R + 12, lato: 0 };
+      r.mx.verso(at.x); r.my.verso(at.y + R + 24); r.via = ' translateX(-50%)';
+      continue;
+    }
+    // col browser il nucleo sta nell'angolo in basso a sinistra: lo stato a destra degli anelli col suo filo (il design della
+    // navigazione)
+    const lato = r.lato, ang = r.ang * Math.PI / 180, c = Math.cos(ang), s = Math.sin(ang);
     const x0 = at.x + R * c, y0 = at.y - R * s, x1 = at.x + (R + 22) * c, y1 = at.y - (R + 22) * s;
-    r.ancora = { x0, y0, x1, y1, lato, nascosto: !r.stato && (naviga || (lato === 1 && media)) }; // a destra le schede
+    r.ancora = { x0, y0, x1, y1, lato };
     r.mx.verso(x1 + lato * 52); r.my.verso(y1 - 7); r.via = lato === -1 ? ' translateX(-100%)' : '';
   }
-  // La corsia delle schede: a destra degli anelli (i dati di destra si spengono); col browser, il report o la meteo sopra il
-  // nucleo nell'angolo, compatta e appoggiata dal basso. Non chiude niente.
+  // La corsia delle schede: a sinistra degli anelli, al posto del pannello dell'ingresso (mentre O.S.C.A.R. parla conta meno);
+  // col browser, il report o la meteo sopra il nucleo nell'angolo, compatta e appoggiata dal basso. Non chiude niente.
   corsia.modo(docked || naviga ? 'compatto' : 'pieno');
   if (docked) { corsiaX.verso(Math.max(16, Math.min(innerWidth - 316, at.x - 150))); corsiaY.verso(at.y - R - 66); corsiaVia = ' translateY(-100%)'; }
-  else { corsiaX.verso(Math.max(16, Math.min(innerWidth - 316, at.x + R + 28))); corsiaY.verso(at.y - 150); corsiaVia = ''; }
+  else { corsiaX.verso(Math.max(16, Math.min(innerWidth - 316, at.x - R - 328))); corsiaY.verso(at.y - 150); corsiaVia = ''; }
   corsiaX.scritta = null;
   // La scheda dell'ascolto sotto il nucleo, centrata su di lui (col report e la meteo è una riga in basso, centrata sullo schermo)
   // la larghezza della scheda cambia solo con le classi del corpo e con la finestra: rileggerla a ogni passo del nucleo
@@ -91,15 +120,12 @@ function mete(at, R, docked, naviga, media) {
   if (chiaveLarg !== ultimaLarg) { ultimaLarg = chiaveLarg; largAscolto = $('ascolto').offsetWidth; }
   ascoltoX.verso(naviga ? at.x + R + 10 : Math.max(12, (docked ? innerWidth * 0.44 : at.x) - largAscolto / 2)); // col browser accanto al nucleo
   if (primaVolta) { primaVolta = false; for (const m of [...RAGGI.flatMap((r) => [r.mx, r.my]), corsiaX, corsiaY, ascoltoX]) m.salta(m.meta); }
-  colonneDaRifare = true;
 }
 // Un passo delle molle; il DOM si tocca solo per quello che si muove
 function muovi(dt) {
-  let fermi = true;
   for (const r of RAGGI) {
     const fermo = r.mx.ferma() && r.my.ferma() && r.disegnata === chiaveAttorno;
     if (fermo) continue;
-    fermi = false;
     const x = r.mx.passo(dt), y = r.my.passo(dt);
     r.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${r.via}`;
     if (r.stato) {
@@ -107,52 +133,32 @@ function muovi(dt) {
       $('anomalia').style.transform = `translate(${x.toFixed(1)}px, ${(y - (r.ancora ? -38 : 36)).toFixed(1)}px)${r.via}`;
     }
     const a = r.ancora;
-    r.filo.classList.toggle('spento', !a || a.nascosto); r.punto.classList.toggle('spento', !a || a.nascosto);
-    r.el.classList.toggle('spento', !r.stato && (!a || a.nascosto));
+    r.filo.classList.toggle('spento', !a); r.punto.classList.toggle('spento', !a);
     if (a) { // il filo: dal punto sull'anello, in fuori lungo il raggio, poi fino alla scritta dove sta adesso
-      r.filo.setAttribute('points', `${a.x0.toFixed(1)},${a.y0.toFixed(1)} ${a.x1.toFixed(1)},${a.y1.toFixed(1)} ${(x - a.lato * 8).toFixed(1)},${(y + 7).toFixed(1)}`);
+      r.filo.setAttribute('points', `${a.x0.toFixed(1)},${a.y0.toFixed(1)} ${a.x1.toFixed(1)},${a.y1.toFixed(1)} ${(x - a.lato * 8).toFixed(1)},${(a.lato ? y + 7 : y - 4).toFixed(1)}`);
       r.punto.setAttribute('cx', a.x0.toFixed(1)); r.punto.setAttribute('cy', a.y0.toFixed(1));
     }
     if (r.mx.ferma() && r.my.ferma()) r.disegnata = chiaveAttorno;
   }
-  if (!corsiaX.ferma() || !corsiaY.ferma() || corsiaX.scritta === null) { fermi = false; corsiaX.scritta = 1; corsia.el.style.transform = `translate(${corsiaX.passo(dt).toFixed(1)}px, ${corsiaY.passo(dt).toFixed(1)}px)${corsiaVia}`; }
-  if (!ascoltoX.ferma() || ascoltoX.scritta !== ascoltoX.meta) { fermi = false; ascoltoX.scritta = ascoltoX.ferma() ? ascoltoX.meta : null; $('ascolto').style.transform = `translateX(${ascoltoX.passo(dt).toFixed(1)}px)`; }
-  if (fermi && colonneDaRifare) { colonneDaRifare = false; liberaColonna(); }
+  if (!corsiaX.ferma() || !corsiaY.ferma() || corsiaX.scritta === null) { corsiaX.scritta = 1; corsia.el.style.transform = `translate(${corsiaX.passo(dt).toFixed(1)}px, ${corsiaY.passo(dt).toFixed(1)}px)${corsiaVia}`; }
+  if (!ascoltoX.ferma() || ascoltoX.scritta !== ascoltoX.meta) { ascoltoX.scritta = ascoltoX.ferma() ? ascoltoX.meta : null; $('ascolto').style.transform = `translateX(${ascoltoX.passo(dt).toFixed(1)}px)`; }
 }
-// La colonna degli eventi non passa sotto le scritte: comincia sotto stato, dati, anomalia e GIF che le stanno sopra
-// (riempita di eventi arrivava fino a «MAC · SIRI PAOLO»), e con finestre strette si stringe invece di finire sulla scheda
-// dell'ascolto. Gira quando le molle si sono fermate, non a ogni fotogramma.
-function liberaColonna() {
-  const dx = $('colonna-dx');
-  dx.style.top = ''; dx.style.width = '';
-  if (S.dock > 0.5) return; // col browser, il report o la meteo la colonna sta dove la mette il CSS
-  const scritte = [...RAGGI.map((r) => r.el), ...[$('small'), $('anomalia')].filter((e) => e.classList.contains('on')), ...(corsia.attiva ? [corsia.el] : [])];
-  const cd = dx.getBoundingClientRect(), asc = $('ascolto').getBoundingClientRect();
-  let sotto = cd.top;
-  for (const e of scritte) {
-    if (e.classList.contains('spento')) continue;
-    const r = e.getBoundingClientRect();
-    if (!r.width || r.bottom < cd.top || r.top > cd.bottom) continue;
-    if (r.right > cd.left - 12) sotto = Math.max(sotto, r.bottom + 12);
-  }
-  if (sotto > cd.top) dx.style.top = `${Math.ceil(sotto)}px`;
-  if (asc.right > cd.left - 12) dx.style.width = `${Math.max(0, Math.floor(cd.right - asc.right - 12))}px`;
-}
-
 // ---------- Stato dei sistemi (al server, per il registro: solo stati, niente audio né testo) ----------
 // La risposta dice anche quanti compiti dell'agenda sono arrivati all'ora: se O.S.C.A.R. è fermo e nessuno sta parlando, parla per primo
-let micPeak = 0, ultimoStato = null, statoFalliti = 0;
+let micPeak = 0, ultimoStato = null, statoFalliti = 0, rtt = null; // rtt: quanto ci mette il server a rispondere, in ms
 async function pollStatus() {
+  const da = performance.now();
   try {
     const q = new URLSearchParams({ hud: 1, ricevute: 1, ear: ear, lock: earLock ? 1 : 0, mic: micPeak.toFixed(3), mode: S.mode,
       schermo: `${screenX},${screenY}` }); // il server ci apre la finestra di Google, dietro l'HUD
     micPeak = 0;
     const st = await (await fetch('/api/status?' + q)).json();
-    ultimoStato = st; statoFalliti = 0; allarme('server', 0);
+    ultimoStato = st; statoFalliti = 0; allarme('server', 0); rtt = performance.now() - da;
     allarme('agenda', st.erroreAgenda ? 2 : 0, 'AGENDA NON DISPONIBILE');
     if (st.ricevuteAgenda === true && st.agenda > 0 && S.mode === 'idle' && !S.hearing && !pending) { report('agenda: O.S.C.A.R. parla per primo'); evento('AGENDA · PARLO PER PRIMO'); ask('', { agenda: true }); }
     rileggiOlogramma(Number(st.ologramma)); // senza un turno del cervello l'evento 'holo' non arriva: lo dice questo giro
   } catch { // due giri persi di fila (10 s): il server non c'è più
+    rtt = null;
     if (++statoFalliti === 2) { allarme('server', 2, 'SERVER NON RAGGIUNGIBILE'); evento('NET · SERVER PERSO'); }
   }
 }
@@ -528,7 +534,11 @@ function silence() {
 }
 
 // ---------- Cervello ----------
-let controller = null, lastReplyAt = -1e9, latenza = null; // latenza: secondi dalla domanda alla prima frase dell'ultima risposta
+let controller = null, lastReplyAt = -1e9;
+// Per il pannello del cervello (fui.js): le latenze delle ultime 16 risposte (secondi dalla domanda alla prima frase), e il
+// turno in corso o l'ultimo: quando è partito, quando il cervello ha finito, e i suoi passi (gli eventi, coi loro tempi)
+const latenze = [];
+let giroTurno = null, nTurni = 0;
 // interrotto e ripresa: Tony ha parlato sopra la risposta di prima (sospendi). interrotto è il numero della frase che stava
 // suonando, da cui il server ricava fin dove Tony l'ha sentita; ripresa sono le frasi da ridire se il cervello risponde [ignora].
 async function ask(text, { agenda = false, why = '', interrotto, ripresa = null } = {}) { // agenda: niente testo, il server prende i compiti arrivati all'ora
@@ -539,6 +549,8 @@ async function ask(text, { agenda = false, why = '', interrotto, ripresa = null 
   turno = agenda ? null : { text, why, interrotto, ripresa, fine: performance.now() }; // se Tony continua la frase prima che O.S.C.A.R. parli
   allarme('attesa', 0);
   const gen = generation, chiesto = performance.now();
+  giroTurno = { da: chiesto, fine: 0, n: ++nTurni, passi: [{ t: chiesto, testo: agenda ? 'AGENDA · PARLO PER PRIMO' : `DOMANDA · ${(why || 'hud').toUpperCase()}` }] };
+  const questo = giroTurno;
   let primaFrase = true, ultima = null, nFrase = 0; // ultima: la frase a cui si lega la prossima scheda
   corsia.pulisci(); // una risposta nuova: via le schede di quella prima
   controller?.abort();
@@ -562,7 +574,7 @@ async function ask(text, { agenda = false, why = '', interrotto, ripresa = null 
         if (!line.trim() || gen !== generation) continue;
         const ev = JSON.parse(line);
         if (ev.t === 'say') {
-          if (primaFrase) { primaFrase = false; latenza = (performance.now() - chiesto) / 1000; evento(`VOICE OUT · ${latenza.toFixed(1)} S`); allarme('cervello', 0); }
+          if (primaFrase) { primaFrase = false; const l = (performance.now() - chiesto) / 1000; latenze.push(l); if (latenze.length > 16) latenze.shift(); evento(`VOCE · PRIMA FRASE ${virgola(l)} S`); allarme('cervello', 0); }
           ultima = speak(ev.s); ultima.n = nFrase++; // il numero della frase, come lo conta il server
         }
         else if (ev.t === 'vedi') { evento(`VEDI · ${String(ev.nome || '').slice(0, 24)}`); legaScheda(ultima, ev); } // non chiude né ologramma né meteo
@@ -594,6 +606,7 @@ async function ask(text, { agenda = false, why = '', interrotto, ripresa = null 
   } catch (e) {
     if (gen === generation && e.name !== 'AbortError') { evento('ERROR · CERVELLO IRRAGGIUNGIBILE'); allarme('cervello', 2, 'CERVELLO NON RAGGIUNGIBILE', 15000); speak('Non riesco a raggiungere il mio cervello. Il server è acceso?'); }
   } finally {
+    if (!questo.fine) { questo.fine = performance.now(); if (gen === generation) questo.passi.push({ t: questo.fine, testo: 'FINE DEL CERVELLO' }); }
     if (gen === generation) { allarme('attesa', 0); streamDone = true; if (!playing && queue.length === 0) { setMode('idle'); if (spokeThisAnswer) lastReplyAt = performance.now(); } }
   }
 }
@@ -620,6 +633,8 @@ const STOP = /^(stop|basta|zitto|fermati|aspetta|silenzio)\b/i;
 // (misura dell'11/11, grossolana: lo stato arriva al registro ogni 5 s).
 const FINESTRA_MS = 15000;
 let fraseDa = 0; // quando è cominciata la frase in corso
+// Le frasi sentite in questa sessione dell'HUD, e cosa ne ha fatto: per lui, non per lui, eco della sua voce, stop
+const conti = { domande: 0, altre: 0, eco: 0, stop: 0 };
 
 // Per il registro: la prima parola e quella più simile a uno dei nomi (per scoprire come il riconoscitore storpia «oscar»,
 // senza registrare la frase intera)
@@ -833,7 +848,7 @@ function onInterim(text) {
   clearTimeout(mhTimer);
   if (sospesa || continua) aspettaTony();
   if (S.mode === 'thinking' && text.split(/\s+/).some((x) => STOP.test(x) && !dettaDaLui(x, echoWords()))) {
-    interrupt(); lastReplyAt = performance.now(); report('fermato a voce'); ascolto.esito('STOP', true); return; // "stop" funziona anche mentre clicca e scrive
+    conti.stop++; interrupt(); lastReplyAt = performance.now(); report('fermato a voce'); ascolto.esito('STOP', true); return; // "stop" funziona anche mentre clicca e scrive
   }
   prendiParola(text);
   if (S.mode === 'speaking' || (!sospesa && !continua && isEcho(text))) return; // la sua voce dalle casse, e subito dopo: non la scrive
@@ -851,7 +866,7 @@ function heard(text) {
   clearTimeout(mhTimer);
   prendiParola(text);
   if (S.mode === 'thinking' && wantsStop(text)) { // mentre lavora: "stop", "basta", oppure chiamandolo per nome
-    interrupt(); lastReplyAt = performance.now(); report('interrotto a voce');
+    conti.stop++; interrupt(); lastReplyAt = performance.now(); report('interrotto a voce');
     const a = addressed(text), riparte = a && a.why === 'nome' && !STOP.test(a.text) && a.text.split(/\s+/).length > 1;
     ascolto.fissa(text); ascolto.esito(riparte ? `PER O.S.C.A.R. · ${PERCHE.nome}` : 'STOP', true); // chiamato per nome: riparte con la frase intera, non si ferma
     if (riparte) ask(a.text, { why: a.why });
@@ -860,7 +875,7 @@ function heard(text) {
   }
   if (S.mode === 'speaking') return; // la sua voce dalle casse
   const tony = sospesa || continua; // sopra la sua voce, o la continuazione: è Tony, non l'eco
-  if (!tony && isEcho(text)) { report('scartata: eco della voce di O.S.C.A.R.'); evento('INPUT · ECO'); ascolto.viva(''); if (!pending) fraseDa = 0; return; }
+  if (!tony && isEcho(text)) { conti.eco++; report('scartata: eco della voce di O.S.C.A.R.'); evento('INPUT · ECO'); ascolto.viva(''); if (!pending) fraseDa = 0; return; }
   if (!fraseDa) fraseDa = performance.now(); // frase finita senza parole parziali prima
   pending = pending ? `${pending} ${text}` : text;
   ascolto.fissa(pending);
@@ -877,23 +892,24 @@ function decidi() {
   const a = addressed(full), testo = a?.why === 'nome' ? a.text : full; // il nome si toglie anche sopra la sua voce
   dbg('decido', full, '->', sospesa ? 'interruzione' : continua ? 'continua' : a ? a.why + ': ' + a.text : 'non per O.S.C.A.R.');
   if (soloStop(full)) { // «basta», «aspetta un attimo»: si ferma, e nient'altro
+    conti.stop++;
     if (sospesa || continua) { interrupt(); lastReplyAt = performance.now(); report('fermato a voce'); }
     ascolto.esito('STOP', true); if (S.mode === 'listening') setMode('idle');
     return;
   }
   if (sospesa) {
     const s = sospesa;
-    report('domanda (interruzione)'); evento('ASK · INTERRUZIONE'); ascolto.esito(`PER O.S.C.A.R. · ${PERCHE.interruzione}`, true);
+    conti.domande++; report('domanda (interruzione)'); evento('ASK · INTERRUZIONE'); ascolto.esito(`PER O.S.C.A.R. · ${PERCHE.interruzione}`, true);
     return ask(testo, { why: 'interruzione', interrotto: s.n, ripresa: s.testi });
   }
   if (continua) {
     const c = continua;
-    report(`domanda (${c.why}, continuata)`); evento(`ASK · ${c.why.toUpperCase()} · CONTINUATA`); ascolto.esito(`PER O.S.C.A.R. · ${PERCHE[c.why]}`, true);
+    conti.domande++; report(`domanda (${c.why}, continuata)`); evento(`ASK · ${c.why.toUpperCase()} · CONTINUATA`); ascolto.esito(`PER O.S.C.A.R. · ${PERCHE[c.why]}`, true);
     return ask(`${c.text} ${testo}`, { why: c.why, interrotto: c.interrotto, ripresa: c.ripresa });
   }
-  if (!a) { report(`non per O.S.C.A.R.; ${clue(full)}`); evento('INPUT · NON PER O.S.C.A.R.'); ascolto.esito('NON PER O.S.C.A.R.', false); if (S.mode === 'listening') setMode('idle'); return; }
+  if (!a) { conti.altre++; report(`non per O.S.C.A.R.; ${clue(full)}`); evento('INPUT · NON PER O.S.C.A.R.'); ascolto.esito('NON PER O.S.C.A.R.', false); if (S.mode === 'listening') setMode('idle'); return; }
   ascolto.esito(`PER O.S.C.A.R. · ${PERCHE[a.why]}`, true);
-  report(`domanda (${a.why})`); evento(`ASK · ${a.why.toUpperCase()}`);
+  conti.domande++; report(`domanda (${a.why})`); evento(`ASK · ${a.why.toUpperCase()}`);
   ask(a.text, { why: a.why });
 }
 
@@ -933,42 +949,46 @@ function warn(msg, livello = '') {
   clearTimeout(warn.t); warn.t = setTimeout(() => w.classList.remove('on'), 5000);
 }
 
-// ---------- Ai bordi e a raggiera: tutti numeri veri ----------
-// A destra gli eventi (solo tipi e nomi di strumenti, mai frasi), in alto ora e memoria. Ogni evento si spegne col suo tempo
-// di dimezzamento: la luce di una riga dice quanto è vecchia. Lo spettro del microfono non è più una colonna di esadecimali
-// (illeggibile): è l'anello dello spettro del nucleo. 4 aggiornamenti al secondo.
+// ---------- I pannelli (fui.js) e il registro: tutti numeri veri ----------
+// Il registro (in basso a destra, e sotto la pagina col browser): solo tipi e nomi di strumenti, mai frasi. Ogni evento si
+// spegne col suo tempo di dimezzamento: la luce di una riga dice quanto è vecchia. Gli eventi di un turno in corso finiscono
+// anche fra i suoi passi, nel pannello del cervello. 4 aggiornamenti al secondo.
 const EVENTI = []; // { el, at }
 const DIMEZZA_S = 25;
+let nEventi = 0;
 const due = (n) => String(n).padStart(2, '0');
 const orario = (d = new Date()) => `${due(d.getHours())}:${due(d.getMinutes())}:${due(d.getSeconds())}`;
 function evento(testo) {
   const el = document.createElement('div');
   el.textContent = `${testo.toUpperCase()}  ${orario()}`; // solo testo: nomi di strumenti e siti arrivano da fuori
   $('eventi').append(el);
-  EVENTI.push({ el, at: performance.now() });
+  EVENTI.push({ el, at: performance.now() }); nEventi++;
   if (EVENTI.length > 48) EVENTI.shift().el.remove();
+  if (giroTurno && !giroTurno.fine) { giroTurno.passi.push({ t: performance.now(), testo: testo.toUpperCase() }); if (giroTurno.passi.length > 40) giroTurno.passi.shift(); }
 }
+const fui = createFui();
+const COSTO_FUI = DEBUG ? (window.__fuiCosto = { passo: [], lento: [] }) : null; // ms di CPU dei pannelli, per prove/hud-foto.mjs
+const costo = (lista, da) => { lista.push(performance.now() - da); if (lista.length > 600) lista.shift(); };
+let batteria = null; // la batteria del Mac: sotto il 20% Chrome porta l'HUD a 30 fps, e il Mac a batteria va in stop
+navigator.getBattery?.().then((b) => { batteria = b; }).catch(() => {});
+const STATI_EAR = (ok) => (ear !== 'on' ? EAR_TEXT[ear].toUpperCase() : ok ? 'ACCESO · SUL MAC' : 'IN USO IN UN ALTRO HUD');
 function aggiornaBordi() {
+  const ora = performance.now(), traccia = micStream?.getAudioTracks()[0]?.getSettings?.();
+  const da = COSTO_FUI && performance.now();
+  const frase = inOnda?.gen === generation && inOnda.partita ? { n: Number.isInteger(inOnda.n) ? inOnda.n + 1 : 0, trascorso: Math.min(inOnda.durata, (ora - inOnda.partita) / 1000), durata: inOnda.durata, coda: queue.length } : null;
+  fui.lento({
+    server: ultimoStato, rtt, batteria: batteria && { level: batteria.level, charging: batteria.charging },
+    traccia: traccia && { aec: traccia.echoCancellation, agc: traccia.autoGainControl, sr: ctx?.sampleRate },
+    ear: { ok: ear === 'on' && earLock, testo: STATI_EAR(earLock) }, finestra: finestraAperta(ora), conti,
+    turno: giroTurno, latenze, frase, coda: queue.length, secondi: SECONDI, eventi: nEventi,
+  });
+  if (COSTO_FUI) costo(COSTO_FUI.lento, da);
+  aggiornaAllarme(); // le cause a tempo scadono anche se nessuno le tocca
   if (document.body.classList.contains('olo') || document.body.classList.contains('report') || document.body.classList.contains('meteo')) return; // spenti: niente da scrivere
-  const ora = performance.now();
   for (const e of EVENTI) { // 0,2 di fondo, così anche le righe vecchie si leggono
     const o = (0.2 + 0.8 * 2 ** (-(ora - e.at) / 1000 / DIMEZZA_S)).toFixed(2);
     if (e.o !== o) { e.o = o; e.el.style.opacity = o; }
   }
-  const d = new Date(), su = Math.floor((performance.now()) / 1000);
-  scrivi($('cima-ora'), `${due(d.getDate())}.${due(d.getMonth() + 1)}.${d.getFullYear()}  ${orario(d)}`);
-  const heap = performance.memory ? ` · HEAP ${Math.round(performance.memory.usedJSHeapSize / 1048576)} MB` : '';
-  scrivi($('cima-dati'), `UPTIME ${due(Math.floor(su / 3600))}:${due(Math.floor(su / 60) % 60)}:${due(su % 60)}${heap}`);
-  // I valori a raggiera
-  const v = ultimoStato?.voice;
-  scrivi($('d-voce').lastChild, !v ? '—' : `${v.provider === 'eleven' ? 'ELEVENLABS' : 'MAC'} · ${String(v.voce || 'SISTEMA').toUpperCase().slice(0, 22)}`);
-  scrivi($('d-latenza').lastChild, latenza === null ? '—' : `${latenza.toFixed(1).replace('.', ',')} S`);
-  const db = micLivello > 0 ? Math.max(-60, Math.round(20 * Math.log10(micLivello))) : null;
-  scrivi($('d-ascolto').lastChild, ear !== 'on' ? EAR_TEXT[ear].toUpperCase() : db === null ? 'IN ATTESA' : `${db} DB`);
-  scrivi($('d-sistemi').lastChild, ultimoStato ? `BROWSER ${ultimoStato.browser ? 'ON' : 'OFF'} · AGENDA ${Number(ultimoStato.agenda) || 0}` : '—');
-  const ultimo = SECONDI[SECONDI.length - 1];
-  scrivi($('d-grafica').lastChild, ultimo ? `${ultimo.n} FPS` : '—');
-  aggiornaAllarme(); // le cause a tempo scadono anche se nessuno le tocca
 }
 
 // Lo spettro per il nucleo: 64 bande a passo logaritmico da circa 94 Hz a 8 kHz (fftSize 1024), dal microfono quando
@@ -1064,6 +1084,9 @@ function loop(now) {
   meteo?.fotogramma(t, dt); // il globo: camera, anelli, vento e scritte, prima del render
   scene.frame(t, ((now - t0) / 1000) % 3600, dt); // orologio che riparte ogni ora: in float32 resta preciso anche dopo giorni
   disegnaAttorno(t, scene.anchor(), dt);
+  const da = COSTO_FUI && performance.now();
+  fui.passo(now, { mic: micAnalyser, out: currentSource ? outAnalyser : null, sr: ctx?.sampleRate }); // onde, cascata, livello
+  if (COSTO_FUI) costo(COSTO_FUI.passo, da);
   nav.passo(dt); // il browser: fronte, fotogrammi, mirino, clic
 }
 requestAnimationFrame(loop);

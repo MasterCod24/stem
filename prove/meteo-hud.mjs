@@ -161,11 +161,11 @@ try {
   esito(mem1.textures === mem0.textures && mem1.geometries === mem0.geometries, 'texture e geometrie ferme mentre il radar gira', `${JSON.stringify(mem0)} → ${JSON.stringify(mem1)}`);
   const dom = await ev(`({ classe: document.body.classList.contains('meteo'), titolo: document.querySelector('.m-titolo').textContent, frase: document.querySelector('.m-l-frase').textContent,
     vento: document.querySelector('.m-v-kmh').textContent, segmenti: document.querySelectorAll('.m-t-righe .m-barra i.on').length, eco: document.querySelector('.m-r-eco').textContent,
-    radarOra: document.querySelector('.m-r-ora').textContent, bordi: getComputedStyle(document.getElementById('colonna-dx')).opacity })`);
+    radarOra: document.querySelector('.m-r-ora').textContent, bordi: [...document.querySelectorAll('.fui')].map((e) => getComputedStyle(e).opacity).join() })`);
   esito(dom.classe && dom.titolo.includes('MILANO') && dom.frase.length > 10, 'titolo e frase della timeline', `${dom.titolo} | ${dom.frase}`);
   esito(dom.vento !== '—' && dom.segmenti > 10, 'vento e barre del profilo termico scritti', `${dom.vento} km/h, ${dom.segmenti} segmenti accesi`);
   esito(/DBZ|NIENTE|NESSUNA ECO/.test(dom.eco) && /FA/.test(dom.radarOra), 'riga del radar: ora della mappa ed eco più vicina', `${dom.radarOra} | ${dom.eco}`);
-  esito(dom.bordi === '0', 'i micro-dati ai bordi si spengono, come col report');
+  esito(dom.bordi.split(',').every((o) => o === '0'), 'i pannelli e il nastro del tempo si spengono, come col report', dom.bordi);
   const fuori = [...host.keys()].filter((h) => h !== `localhost:${PORTA}`);
   esito(fuori.every((h) => /^(api|tilecache)\.rainviewer\.com$/.test(h)), "fuori da O.S.C.A.R. l'HUD chiede solo a RainViewer", fuori.map((h) => `${h} ×${host.get(h)}`).join(', '));
 

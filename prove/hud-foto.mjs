@@ -111,6 +111,7 @@ async function copione(res, testo) { // il cervello finto: eventi NDJSON con le 
   for (const [ms, ev] of passi) { await pausa(ms); if (res.destroyed) return; res.write(JSON.stringify(typeof ev === 'function' ? ev() : ev) + '\n'); }
   res.end();
 }
+const PROMEMORIA = Date.now() + 40 * 60_000; // un promemoria fra 40 minuti, per il nastro del tempo
 let PAGINA = null, BERSAGLI = {}, schermo = true; // lo screencast finto: la pagina di prova fotografata all'inizio, in MJPEG come il server vero
 const flussi = new Set();
 const manda = (r) => { if (!PAGINA) return; r.write(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${PAGINA.length}\r\n\r\n`); r.write(PAGINA); r.write('\r\n'); };
@@ -124,7 +125,8 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/__schermo') { schermo = new URL(req.url, 'http://x').searchParams.get('on') === '1'; if (!schermo) for (const r of flussi) r.destroy(); res.writeHead(204); return res.end(); }
   if (p === '/api/status') { if (guasto) { res.writeHead(500); return res.end(); } res.writeHead(200, { 'content-type': 'application/json' });
-    return res.end(JSON.stringify({ voice: { provider: 'eleven', voce: 'eleven_flash_v2_5' }, browser: true, gifs: false, agenda: 0, ologramma: 0 })); }
+    return res.end(JSON.stringify({ voice: { provider: 'eleven', voce: 'eleven_flash_v2_5' }, browser: true, gifs: false, agenda: 0, ologramma: 0,
+      cervello: { modello: 'claude-opus-5-5', effort: 'low', contesto: 48213 }, prossimi: [{ quando: PROMEMORIA, cosa: 'chiamare Giulia' }] })); }
   if (p === '/api/ask') { const b = await corpo(req); ultimoPerche = b.why; ultimoCorpo = b; return copione(res, b.text || ''); }
   if (p.startsWith('/api/schede/foto/')) { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(FOTO); }
   if (p === '/api/tts') { await corpo(req); res.writeHead(200, { 'content-type': 'audio/wav' }); return res.end(VOCE); }
@@ -246,6 +248,23 @@ try {
   await attendi(async () => (await modo()) === 'speaking', 6000); await pausa(500); await foto('parla');
   // 1,5 s: una frase senza parole di almeno tre lettere entro 1,2 s dalla fine della voce è presa per eco (isEcho)
   await attendi(async () => (await modo()) === 'idle', 12000); await pausa(1500);
+  // I pannelli (30/11): i numeri vengono dai dati veri. Subito dopo la risposta la finestra per parlare senza nome è aperta, e
+  // l'arco del quadrante lo dice; il cervello ha i passi del turno coi tempi e la prima parola; l'ingresso conta le frasi sentite
+  // (le 5 senza nome di prima e la domanda col nome)
+  const pan = await ev(`(() => { const t = (id) => document.getElementById(id).textContent; return { fin: t('i-fin'), giro: document.getElementById('giro').className + ' | ' + t('giro'),
+    passi: [...document.querySelectorAll('#c-passi li')].map((l) => l.textContent).join(' '), lat: t('c-lat'), conti: t('i-conti'), stato: t('status'), modello: t('c-modello'), contesto: t('c-contesto'), prossimo: t('n-prossimo') }; })()`);
+  controlla(/^APERTA · \d+,\d S$/.test(pan.fin) && /\bon\b/.test(pan.giro) && /finestra/.test(pan.giro) && / \d+ S$/.test(pan.giro) && pan.stato === 'PARLA PURE, SENZA NOME',
+    "dopo la risposta la finestra senza nome è aperta: il pannello conta i secondi, l'arco del quadrante li mostra e la scritta di stato lo dice", `${pan.fin} | ${pan.giro} | ${pan.stato}`);
+  controlla(['DOMANDA · NOME', 'MAC · AGENDA', 'VOCE · PRIMA FRASE', 'FINE DEL CERVELLO'].every((p) => pan.passi.includes(p)) && /^\d+,\d S · MEDIANA \d+,\d \(1\)$/.test(pan.lat),
+    'il pannello del cervello ha i passi del turno coi loro tempi, e la prima parola', `${pan.passi} | ${pan.lat}`);
+  controlla(pan.conti === '1 PER LUI · 5 NO · 0 ECO · 0 STOP', "l'ingresso conta le frasi sentite e cosa ne ha fatto", pan.conti);
+  const ore = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  controlla(pan.modello === 'OPUS 5.5 · EFFORT LOW' && pan.contesto === '48.213 TOKEN' && pan.prossimo.endsWith(`PROSSIMO ${ore(PROMEMORIA)} CHIAMARE GIULIA`),
+    'modello, effort, contesto e il prossimo promemoria arrivano dallo stato del server', `${pan.modello} | ${pan.contesto} | ${pan.prossimo}`);
+  // Il costo dei pannelli a fotogramma, durante la risposta (onde, cascata, misuratore). Criterio scritto prima: mediana sotto
+  // 0,5 ms e 99° percentile sotto 2 ms di CPU (previsione: 0,1–0,3 ms di mediana)
+  const cf = await ev("(() => { const q = (l, p) => { const v = l.slice().sort((a, b) => a - b); return +v[Math.floor(p * (v.length - 1))].toFixed(3); }; const c = window.__fuiCosto; return { n: c.passo.length, mediana: q(c.passo, 0.5), p99: q(c.passo, 0.99), lento: q(c.lento, 0.5), lentoMax: q(c.lento, 1) }; })()");
+  controlla(cf.mediana < 0.5 && cf.p99 < 2, 'i pannelli costano poco a fotogramma', `passo: mediana ${cf.mediana} ms, p99 ${cf.p99} ms su ${cf.n} fotogrammi; testi (4 al secondo): mediana ${cf.lento} ms, massimo ${cf.lentoMax} ms`);
   ultimoPerche = undefined;
   await ev("oscarSente('sì'); true");
   await attendi(() => ultimoPerche === 'conversazione', 3000, 100);
@@ -359,6 +378,8 @@ try {
   controlla(nav3.ganci === 1 && nav3.filo, 'indicando il pulsante le staffe restano sul bersaglio, col filo dal nucleo al mirino', `staffe ${nav3.ganci}, filo ${nav3.filo}`);
   console.log(`misura  il browser costa ${nav3.costo?.media} ms di CPU a fotogramma (ultimi 240), al massimo ${nav3.costo?.max} ms`);
   await foto('browser');
+  const fuiNav = await ev("[...document.querySelectorAll('.fui')].filter((e) => getComputedStyle(e).opacity !== '0').map((e) => e.id || e.className)");
+  controlla(fuiNav.join() === 'p-registro', 'col browser dei pannelli resta solo il registro, sotto la pagina', fuiNav.join(', ') || 'nessuno');
   await tasto('c', 'KeyC', 67); await pausa(300); await foto('browser-colori-veri'); await tasto('c', 'KeyC', 67);
   await fetch(`${ORIGINE}/__schermo?on=0`);
   const perso = await attendi(async () => (await navInfo()).assente, 4000, 50);
@@ -384,6 +405,8 @@ try {
     { tipo: 'dato', titolo: 'Peso medio', valore: '410 g', testo: 'Contro i 520 g del 2023.' },
     { tipo: 'testo', titolo: 'Limiti', testo: 'Batteria e prezzo restano i freni principali.' } ] }); true`);
   await pausa(3000); await foto('report');
+  const fuiReport = await ev("[...document.querySelectorAll('.fui')].filter((e) => getComputedStyle(e).opacity !== '0').map((e) => e.id || e.className)");
+  controlla(fuiReport.length === 0, 'col report i pannelli e il nastro del tempo si spengono', fuiReport.join(', ') || 'tutti spenti');
   const gap = await ev("(() => { const g = window.__gap.slice().sort((a, b) => b - a); return { n: g.length, max: +g[0].toFixed(1), oltre34: g.filter((x) => x > 34).length, p99: +g[Math.floor(g.length * 0.01)].toFixed(1) }; })()");
   controlla(gap.max < 50, "l'entrata del report è fluida: nessun fotogramma oltre 50 ms", `${gap.n} fotogrammi, il più lungo ${gap.max} ms, ${gap.oltre34} oltre 34 ms; oltre 20 ms (da quando, quanto): ${JSON.stringify(await ev('window.__lunghi || []'))}`);
   // fino al 27/11 le schede «dato» prendevano la classe delle scritte attorno al nucleo, che col report si spengono: non si vedevano mai

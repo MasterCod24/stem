@@ -29,7 +29,7 @@ const RESUME_MS = 2 * 3600_000;
 // cambiata, riprendere vorrebbe dire continuare con quella vecchia. Allora si apre una conversazione nuova.
 export function createBrain({ cwd, args, sessionFile, effort = null, impronta = null, onLog = () => {},
   avvisoMs = 45_000, inattivoMs = 180_000, strumentoMs = 420_000, interruzioneMs = 4000, terminaMs = 2000 }) {
-  let effortOra = effort;
+  let effortOra = effort, contesto = 0;
   let child = null, buf = '', stderr = '';
   let turn = null;          // turno in corso
   let waiting = null;       // domanda da mandare appena il turno interrotto si chiude
@@ -94,6 +94,10 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
       // keep_alive e conferme dei comandi di controllo provano solo che il processo è vivo.
       // Gli strumenti possono tacere a lungo (anche compilazione Swift + azione sul Mac).
       const tipo = o.event?.type;
+      // quanto è lunga la conversazione: i token che il modello ha letto nell'ultima chiamata (nuovi, dalla cache e scritti in
+      // cache). Lo mostra l'HUD; l'uso sommato del «result» conterebbe più volte lo stesso contesto nei turni con gli strumenti
+      const u = tipo === 'message_start' ? o.event.message?.usage : null;
+      if (u) contesto = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
       const progresso = o.type === 'stream_event' && (tipo?.startsWith('content_block_') || tipo?.startsWith('message_'));
       if (progresso || o.type === 'assistant' || o.type === 'user') {
         if (tipo === 'message_start') turn.strumenti.clear(); // nuovo messaggio del modello dopo i risultati
@@ -279,5 +283,5 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
   function notify(ev) { turn?.emit(ev); } // eventi esterni (es. il sito cambiato) verso la domanda in corso
 
   start(); // acceso subito: la prima domanda non aspetta l'avvio
-  return { ask, stop, kill, notify, get busy() { return Boolean(turn); } };
+  return { ask, stop, kill, notify, get busy() { return Boolean(turn); }, get info() { return { effort: effortOra, contesto }; } };
 }

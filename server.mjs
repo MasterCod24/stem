@@ -574,8 +574,16 @@ async function gestisci(req, res) {
     if (puoConfermare && !brain.busy) {
       try { pronti = archivioAgenda().disponibili(); } catch { erroreAgenda = true; }
     }
+    // per l'HUD: modello, effort e contesto del cervello, e i promemoria delle prossime 12 ore (ora e cosa, per il nastro del
+    // tempo). Restano sullo schermo di Tony: la risposta non va nei registri
+    let prossimi = [];
+    try {
+      const ora = Date.now();
+      prossimi = archivioAgenda().list().filter((c) => c.quando > ora && c.quando < ora + 12 * 3600_000).slice(0, 6)
+        .map((c) => ({ quando: c.quando, cosa: String(c.cosa).slice(0, 40) }));
+    } catch {}
     return json(res, 200, { voice: voice.status, browser: browserReady, ricevuteAgenda: true,
-      agenda: pronti, erroreAgenda, ologramma: holoOra.versione });
+      agenda: pronti, erroreAgenda, ologramma: holoOra.versione, cervello: { modello: MODEL, ...brain.info }, prossimi });
   }
 
   if (req.method === 'GET' && p === '/api/ologramma') return json(res, 200, holo.stato());
