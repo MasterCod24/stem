@@ -15,6 +15,7 @@ import { adesso, quandoIt, traQuanto } from './orologio.mjs';
 import { createOlogramma } from './ologramma.mjs';
 import { createBlender, gestoValido } from './blender.mjs';
 import { createMeteo } from './meteo.mjs';
+import { createIcona } from './icona.mjs';
 import { creaSalti, SALTO_MAX_B } from './salti.mjs';
 import { calcolaInWorker } from './fisica/struttura.mjs';
 import { MODELLO_MANI } from './public/ologramma/mani.js';
@@ -48,7 +49,8 @@ const EFFORT_PENSA = env.OSCAR_EFFORT_PENSA || 'high';
 const effortDi = (e) => (e === 'default' ? undefined : e);
 // La riga [sentito: …] che precede ogni frase di Tony: perché l'HUD l'ha fatta passare (oscar.js, addressed)
 const SENTITO = { nome: 'col nome', conversazione: 'senza nome, cominciata nei 15 secondi dopo che hai finito di parlare',
-  interruzione: 'mentre parlavi: ti ha parlato sopra e ti sei fermato' };
+  interruzione: 'mentre parlavi: ti ha parlato sopra e ti sei fermato',
+  lettura: 'senza nome, mentre leggeva la tua risposta o nei 15 secondi dopo' };
 // Le frasi dell'ultima risposta che ha detto qualcosa, nell'ordine in cui sono andate all'HUD: con un'interruzione l'HUD manda
 // il numero di quella che stava suonando, e il cervello sa fin dove Tony l'ha sentito. Dall'HUD arriva solo il numero, mai il
 // testo. Una risposta ancora muta non la sostituisce: Tony può continuare la sua interruzione prima che O.S.C.A.R. risponda.
@@ -87,6 +89,7 @@ function launchChrome(args) {
   const p = spawn(CHROME, ['--no-first-run', '--no-default-browser-check', ...args], { stdio: 'ignore', detached: true });
   p.on('error', (e) => console.error(`[chrome] ${e.message}`));
   launched.push(p);
+  return p;
 }
 
 async function cdpAlive() {
@@ -110,13 +113,22 @@ function posizioneGoogle() {
 }
 async function openBrowserWindow() {
   if (await cdpAlive()) { startScreencast(); return true; }
-  launchChrome([`--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${path.join(RUNTIME, 'browser-profile')}`,
+  const p = launchChrome([`--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${path.join(RUNTIME, 'browser-profile')}`,
     // dietro all'HUD a schermo intero la finestra è coperta: senza questi Chrome smetterebbe di disegnarla
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
     '--window-size=1440,840', ...posizioneGoogle(), 'about:blank']); // la pagina circa 1440 × 750: le proporzioni della vista a schermo intero dell'HUD
+  p.google = true; // l'icona porta davanti questa
   for (let i = 0; i < 40; i++) { if (await cdpAlive()) { startScreencast(); return true; } await sleep(250); }
   console.error('[chrome] la finestra di Google non risponde');
   return false;
+}
+
+// Con l'icona Google si apre solo quando il cervello lo usa (7 domande su 210, 30/12): Playwright chiede a questo indirizzo dove
+// sta Chrome, e la domanda lo apre. Prima, senza l'HUD che la copriva, una finestra di Chrome sarebbe rimasta sulla scrivania.
+async function doveChrome(res) {
+  await ensureBrowserWindow();
+  try { json(res, 200, await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`, { signal: AbortSignal.timeout(2000) })).json()); }
+  catch { json(res, 502, { errore: 'la finestra di Google non risponde' }); }
 }
 
 // --- La pagina di Google dentro l'HUD: screencast CDP inoltrato come MJPEG su /api/screen ---
@@ -206,7 +218,7 @@ fs.writeFileSync(MCP_CONFIG, JSON.stringify({
 const browser = spawn('npx', [
   '-y', '@playwright/mcp@0.0.83',
   '--port', String(PW_PORT),
-  '--cdp-endpoint', `http://127.0.0.1:${CDP_PORT}`,
+  '--cdp-endpoint', `http://127.0.0.1:${PORT}/cdp`, // doveChrome
   '--init-script', path.join(ROOT, 'browser-fx.js'), // mirino e clic futuristici, tutto nella stessa scheda
 ], { cwd: RUNTIME, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 let browserReady = false;
@@ -258,9 +270,9 @@ function appendLog(line) {
 // Il riconoscitore no: Chrome lo chiude dopo qualche secondo di silenzio e l'HUD lo riapre, e quel via e vai era 133 righe
 // su 300 (registro al 19/11), cioè la storia ridotta a poche ore.
 let lastHud = '', silentPolls = 0, micState = '';
-function noteHud(q) {
-  const st = `ascolto=${q.get('ear')} lucchetto=${q.get('lock')} modo=${q.get('mode')}`;
-  if (st !== lastHud) { appendLog(`HUD: ${st}`); lastHud = st; }
+function noteHud(q, chi = 'HUD') {
+  const st = `ascolto=${q.get('ear')} ${q.has('lock') ? `lucchetto=${q.get('lock')} ` : ''}modo=${q.get('mode')}`;
+  if (st !== lastHud) { appendLog(`${chi}: ${st}`); lastHud = st; }
   const mic = Number(q.get('mic') || 0);
   silentPolls = mic < 0.002 ? silentPolls + 1 : 0;
   const now = silentPolls >= 6 ? 'muto' : mic >= 0.002 ? 'sente' : micState;
@@ -298,14 +310,37 @@ async function rememberNow() {
   memoryBusy = false;
 }
 
-// --- Avviato dall'app O.S.C.A.R. (in background): quando chiudi l'HUD, O.S.C.A.R. si spegne da solo ---
+// --- La faccia: la mini icona, o l'HUD quando Tony lo chiede (scelta sua del 30/12). Una per volta: due orecchie manderebbero
+// la stessa domanda due volte ---
+const CASA = env.OSCAR_FACCIA || (env.OSCAR_NO_OPEN ? 'hud' : 'icona'); // le prove con OSCAR_NO_OPEN aprono l'HUD da sé
+let faccia = CASA, hudAperto = 0, hudProc = null;
+const icona = createIcona({ bin: path.join(RUNTIME, 'oscar-icona'), finta: env.OSCAR_ICONA, porta: PORT, onLog: (l) => console.error(l),
+  onSpenta: () => { console.log("O.S.C.A.R. spento dall'icona"); rememberNow(); },
+  onRotta: () => { console.error("[icona] non parte: apro l'HUD"); apriFaccia('hud'); } });
+function apriFaccia(quale) {
+  if (quale !== faccia) annota(quale === 'hud' ? "apro l'HUD" : "torno all'icona");
+  faccia = quale;
+  if (quale === 'icona') { chiudiHud(); icona.avvia(); return; }
+  icona.ferma();
+  if (hudOpening || Date.now() - hudSeen < 12000) return; // c'è già
+  hudOpening = true; hudAperto = Date.now(); // anche mentre aspetto Chrome: una seconda richiesta non apre un altro HUD
+  ensureBrowserWindow().finally(() => { if (faccia === 'hud') openHud(); }); // prima Google, poi l'HUD: l'ultima finestra aperta prende il fuoco
+}
+if (!env.OSCAR_NO_OPEN && CASA === 'icona') setInterval(() => { // l'HUD si è chiuso (o non è mai comparso): torna l'icona
+  if (faccia === 'hud' && Date.now() - (hudSeen > hudAperto ? hudSeen : hudAperto + 45_000) > 12_000) apriFaccia('icona');
+}, 3000);
+// La prova della settimana (dal 30/12): se Tony apre l'HUD più di 1 domanda su 5 l'HUD resta, se non lo apre mai si cancella.
+// Una riga per domanda e per cambio di faccia, senza testo: grep -c in runtime/facce.log
+function annota(cosa) { fs.appendFile(path.join(STATO, 'facce.log'), `${new Date().toISOString()} ${cosa}\n`, () => {}); }
+
+// --- Avviato dall'app O.S.C.A.R. (in background): quando spegni l'icona o chiudi l'HUD, O.S.C.A.R. si spegne da solo ---
 let hudSeen = 0, hudMissed = 0, hudOpening = false;
 if (env.OSCAR_APP) {
-  setInterval(() => { // 15 giri da 10 s senza notizie dall'HUD: è chiuso
+  setInterval(() => { // 15 giri da 10 s senza notizie da nessuna faccia: O.S.C.A.R. è spento
     hudMissed++;
     if (hudMissed >= 2) rememberNow(); // 20 s senza HUD: la conversazione è finita, faccio memoria (anche di un compito che finisce dopo)
     const memoryPending = memoryBusy || memoryDue;
-    if (hudMissed >= 15 && (!memoryPending || hudMissed >= 30)) { console.log('HUD chiuso: spengo O.S.C.A.R.'); process.exit(0); } // aspetto la memoria, ma non più di 5 minuti
+    if (hudMissed >= 15 && (!memoryPending || hudMissed >= 30)) { console.log('Nessuna faccia accesa: spengo O.S.C.A.R.'); process.exit(0); } // aspetto la memoria, ma non più di 5 minuti
   }, 10000);
 }
 
@@ -313,7 +348,7 @@ if (env.OSCAR_APP) {
 // Il primo turno a effort basso, poi il [pensa] e il [confronto] se servono, tutto nella stessa risposta. onEvent riceve gli
 // eventi del cervello; la promessa si risolve a risposta finita.
 async function rispondi(text, onEvent) {
-  ensureBrowserWindow(); // se Tony ha chiuso la finestra di Google, la riapro (non blocca la risposta)
+  if (faccia === 'hud') ensureBrowserWindow(); // se Tony ha chiuso la finestra di Google, la riapro (non blocca la risposta)
   let ignored = false, pensa = false, guardato = false;
   const modelloPrima = holoOra.modello;
   const ev = (e) => {
@@ -527,8 +562,9 @@ async function gestisci(req, res) {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const p = url.pathname;
   if (req.headers.host !== `localhost:${PORT}` && req.headers.host !== `127.0.0.1:${PORT}`) return res.writeHead(403).end(); // niente DNS rebinding
-  if (/^\/(api|mediapipe|modelli)\//.test(p) && daFuori(req)) return res.writeHead(403).end(); // con ogni metodo: HEAD passerebbe senza preflight
+  if (/^\/(api|cdp|mediapipe|modelli)\//.test(p) && daFuori(req)) return res.writeHead(403).end(); // con ogni metodo: HEAD passerebbe senza preflight
 
+  if (req.method === 'GET' && p === '/cdp/json/version/') return doveChrome(res);
   if (req.method === 'GET' && p === '/') return serveFile(res, path.join(PUBLIC, 'index.html'));
   if (req.method === 'GET' && p.startsWith('/modelli/')) { // solo i due file delle mani, mai il resto di runtime/
     const nome = p.slice(9);
@@ -565,7 +601,11 @@ async function gestisci(req, res) {
   }
 
   if (p === '/api/status') {
-    if (url.searchParams.has('hud')) { hudSeen = Date.now(); hudMissed = 0; noteHud(url.searchParams); }
+    if (url.searchParams.has('hud')) {
+      hudSeen = Date.now(); hudMissed = 0; noteHud(url.searchParams);
+      if (faccia === 'icona' && icona.accesa) apriFaccia('hud'); // un HUD aperto a mano: l'icona gli lascia l'orecchio
+    }
+    if (url.searchParams.has('icona')) { hudMissed = 0; noteHud(url.searchParams, 'icona'); }
     const sch = /^(-?\d{1,5}),(-?\d{1,5})$/.exec(url.searchParams.get('schermo') || ''); // dove sta l'HUD: lì andrà Google
     if (sch && sch[0] !== schermoVisto) { schermoVisto = sch[0]; fs.writeFile(SCHERMO_HUD, JSON.stringify([+sch[1], +sch[2]]), () => {}); }
     // Durante un aggiornamento una finestra vecchia può essere ancora aperta.
@@ -582,7 +622,7 @@ async function gestisci(req, res) {
       prossimi = archivioAgenda().list().filter((c) => c.quando > ora && c.quando < ora + 12 * 3600_000).slice(0, 6)
         .map((c) => ({ quando: c.quando, cosa: String(c.cosa).slice(0, 40) }));
     } catch {}
-    return json(res, 200, { voice: voice.status, browser: browserReady, ricevuteAgenda: true,
+    return json(res, 200, { faccia, voice: voice.status, browser: browserReady, ricevuteAgenda: true,
       agenda: pronti, erroreAgenda, ologramma: holoOra.versione, cervello: { modello: MODEL, ...brain.info }, prossimi });
   }
 
@@ -652,7 +692,7 @@ async function gestisci(req, res) {
     if (!r.ok) return json(res, r.codice, { ok: false, errori: r.errori });
     if (holoOra.aperto) holo.esegui({ azione: 'chiudi' }); // una vista grande alla volta: come il report, la meteo chiude l'ologramma
     brain.notify({ t: 'meteo', dati: r.dati });
-    const spento = Date.now() - hudSeen > 15_000 ? "\nL'HUD non è acceso: Tony non vede la vista, digli i numeri a voce." : '';
+    const spento = Date.now() - hudSeen > 15_000 ? "\nL'HUD è chiuso: Tony non vede la vista, scrivigli tu i numeri che contano." : '';
     return json(res, 200, { ok: true, testo: r.testo + spento });
   }
 
@@ -664,6 +704,7 @@ async function gestisci(req, res) {
 
   if (req.method === 'POST' && p === '/api/ask') {
     let text = String(body.text || '').trim(), voce = null;
+    const scritta = body.faccia === 'icona'; // l'icona vuole il testo mentre nasce, l'HUD le frasi da dire
     const agenda = body.agenda ? archivioAgenda() : null;
     if (body.agenda) {
       voce = !brain.busy && agenda.prendi();
@@ -677,7 +718,8 @@ async function gestisci(req, res) {
     const prima = frasiUltima, dette = [];
     const n = body.interrotto, dove = body.why === 'interruzione' && Number.isSafeInteger(n) && n >= 0 && n < prima.length
       ? `[interrotto: ti ha fermato mentre dicevi «${prima[n]}»; ${n + 1 < prima.length ? 'il resto della risposta non l\'ha sentito' : 'era l\'ultima frase'}]\n` : '';
-    text = `[adesso: ${adesso()}]\n${sentito ? `[sentito: ${sentito}]\n` : ''}${dove}${text}`; // l'ora a ogni domanda: Claude Code gli dà solo la data
+    annota(`domanda ${scritta ? 'icona' : 'hud'}${body.agenda ? ' (agenda)' : ''}`);
+    text = `[adesso: ${adesso()}]\n[schermo: ${scritta ? 'icona' : 'HUD'}]\n${sentito ? `[sentito: ${sentito}]\n` : ''}${dove}${text}`; // l'ora a ogni domanda: Claude Code gli dà solo la data
     res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-cache' });
     let open = true, pending = 0, finished = false;
     const write = (ev) => { if (open) res.write(JSON.stringify(ev) + '\n'); };
@@ -685,6 +727,12 @@ async function gestisci(req, res) {
     res.on('close', () => { open = false; });
     const fonti = []; // gli indirizzi letti in questa risposta (anche nel [pensa]): le fonti che una scheda può citare
     const onEvent = (ev) => {
+      if (ev.t === 'hud') { if (!env.OSCAR_NO_OPEN) apriFaccia(ev.apri ? 'hud' : 'icona'); return; }
+      if (ev.t === 'testo') { if (scritta) write(ev); return; }
+      if (scritta) { // niente voce, schede, animazioni né mirini: solo cosa sta facendo e, per il browser, la finestra davanti
+        if (['say', 'vedi', 'media', 'fx', 'fonti', 'report', 'meteo'].includes(ev.t)) return;
+        if (ev.t === 'show') return write({ ...ev, pid: launched.findLast((x) => x.google && x.exitCode === null)?.pid }); // Blender e Google sono due finestre: nessuna chiude l'altra
+      }
       if (ev.t === 'say') { if (!dette.length) frasiUltima = dette; dette.push(ev.s); }
       if (ev.t === 'fonti') { for (const u of ev.indirizzi) if (fonti.length < 400 && !fonti.includes(u)) fonti.push(u); return; } // non va all'HUD
       if (ev.t === 'vedi') {
@@ -739,8 +787,14 @@ async function gestisci(req, res) {
     return;
   }
 
-  if (req.method === 'POST' && p === '/api/hud') { // l'app O.S.C.A.R., se O.S.C.A.R. è già acceso, riapre l'HUD solo se non ce n'è uno
-    if (!hudOpening && Date.now() - hudSeen > 12000) openHud();
+  if (req.method === 'POST' && p === '/api/hud') { // l'app O.S.C.A.R., se O.S.C.A.R. è già acceso: riaccende la faccia, se non c'è
+    apriFaccia(faccia);
+    return res.writeHead(204).end();
+  }
+
+  if (req.method === 'POST' && p === '/api/faccia') { // il menu dell'icona
+    if (!['icona', 'hud'].includes(body.quale)) return res.writeHead(400).end();
+    apriFaccia(body.quale);
     return res.writeHead(204).end();
   }
 
@@ -776,7 +830,7 @@ const server = http.createServer((req, res) => gestisci(req, res).catch((e) => {
 
 server.on('error', async (e) => {
   if (e.code !== 'EADDRINUSE') throw e;
-  console.log(`Porta ${PORT} occupata: O.S.C.A.R. è già acceso, riapro il suo HUD.`);
+  console.log(`Porta ${PORT} occupata: O.S.C.A.R. è già acceso.`);
   await fetch(`http://127.0.0.1:${PORT}/api/hud`, { method: 'POST', headers: { 'content-type': 'application/json' } }).catch(() => {});
   process.exit(0);
 });
@@ -784,23 +838,27 @@ server.on('error', async (e) => {
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`O.S.C.A.R. online su http://localhost:${PORT}`);
   if (env.OSCAR_NO_OPEN) return;
-  // Prima il Chrome di Google, poi l'HUD: l'ultima finestra aperta prende il fuoco, e deve essere l'HUD a schermo intero
-  hudOpening = true; // anche mentre aspetto Chrome: un secondo clic sull'app non apre un altro HUD
-  ensureBrowserWindow().finally(openHud);
+  apriFaccia(faccia);
 });
 
 // HUD in una finestra-app sua, a schermo intero: profilo separato, audio libero di partire anche senza un clic
 function openHud() {
   hudOpening = true;
   setTimeout(() => { hudOpening = false; }, 15000);
-  launchChrome([`--user-data-dir=${path.join(RUNTIME, 'hud-profile')}`, `--app=http://localhost:${PORT}`, '--start-fullscreen',
+  hudProc = launchChrome([`--user-data-dir=${path.join(RUNTIME, 'hud-profile')}`, `--app=http://localhost:${PORT}`, '--start-fullscreen',
     '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows']);
+}
+
+function chiudiHud() {
+  if (hudProc) { try { process.kill(-hudProc.pid, 'SIGTERM'); } catch {} }
+  hudProc = null; hudSeen = 0; hudOpening = false; // si può riaprire subito
 }
 
 // All'uscita, per qualunque motivo (Ctrl-C, finestra del Terminale chiusa, crash), spengo tutto quello che ho acceso
 process.on('exit', () => {
   brain.kill();
+  icona.ferma();
   blender.chiudi();
   for (const p of [browser, ...launched]) { try { process.kill(-p.pid, 'SIGTERM'); } catch {} } // npx, server e Chrome di O.S.C.A.R.
 });

@@ -1,6 +1,6 @@
 # O.S.C.A.R.: appunti per chi ci lavora
 
-O.S.C.A.R. è l'assistente vocale di Tony sul Mac, stile JARVIS. È sempre in ascolto, parla con la voce del Mac, mostra un HUD a schermo intero e usa Google, le app e lo schermo al posto suo. Quello che fa, visto da Tony, sta in [LEGGIMI.md](LEGGIMI.md); qui c'è quello che serve per lavorarci.
+O.S.C.A.R. è l'assistente di Tony sul Mac, stile JARVIS. È sempre in ascolto e usa Google, le app e lo schermo al posto suo. Dal 30/12 risponde per iscritto in una mini icona in alto al centro dello schermo; l'HUD a schermo intero, con la voce, si apre a richiesta. Quello che fa, visto da Tony, sta in [LEGGIMI.md](LEGGIMI.md); qui c'è quello che serve per lavorarci.
 
 ## Ripartire da dove eravamo
 1. **Cosa è stato fatto:** `git log --oneline -10`. Ogni commit dice nel titolo cosa è cambiato per Tony e nel corpo il perché.
@@ -14,7 +14,28 @@ O.S.C.A.R. è l'assistente vocale di Tony sul Mac, stile JARVIS. È sempre in as
    - `tail -50 runtime/ascolto.log` dice di che tipo era ogni frase sentita: per O.S.C.A.R. (nome o conversazione), scartata, eco. Le frasi non ci sono mai, per privacy. Delle frasi scartate annota solo la prima parola e quella più simile a «oscar». Tiene le ultime 300 righe. Lo stato dell'HUD (ascolto, lucchetto, modo) ci va solo quando cambia; i riavvii del riconoscitore di Chrome no, dal 22/11: erano 133 righe su 300.
 4. **Cosa resta aperto:** la sezione qui sotto.
 
-## Aperto (al 29/12/2026)
+## Aperto (al 30/12/2026)
+- **Mini icona al posto dell'HUD: richiesta di Tony del 30/12, costruita e provata senza il suo microfono, mai usata da lui.** Tony, con una foto di Skydive (ChatGPT): «una mini icona sullo schermo principale e ogni risposta sovrascrive il tutto… così eliminiamo ElevenLabs, il filtro dell'eco e le interruzioni a voce». Con l'icona O.S.C.A.R. non parla: scrive. Com'è fatta: `mac/icona/` in **Come è fatto**.
+  - **L'HUD non è cancellato:** si apre con «Oscar, apri l'HUD» o dal menu dell'icona (tasto destro), e chiudendolo torna l'icona. Una faccia per volta, decisa dal server: mai due orecchie accese. Voce, eco e interruzioni vivono ancora lì dentro.
+  - **Le due prove che decidono, col criterio scritto prima:**
+    1. *l'orecchio:* Tony dice «Oscar, prova» 20 volte dal suo posto; l'icona conta («Sentito N volte.»). Sotto 18 ci si ferma e si guarda il microfono;
+    2. *una settimana d'uso:* `grep -c 'domanda icona' runtime/facce.log` e `grep -c "apro l'HUD" runtime/facce.log`. Se apre l'HUD più di 1 volta ogni 5 domande l'HUD resta; se non lo apre mai si cancellano HUD, ElevenLabs, filtro dell'eco e interruzioni.
+  - **Previsto e misurato** (30/12, MacBook Air M2 a batteria):
+    - dalla fine della voce alla prima lettera 1,9 s: **1,5 s di mediana, 1,4–2,7** (6 domande, voce del Mac da file, orecchio, server e cervello veri);
+    - orecchio meno del 10% di un core: 5–7%; il disegno a riposo meno del 3%: 0,3%;
+    - circa 500 righe di Swift: 743. Avevo sottostimato i casi di guasto dell'orecchio e i promemoria.
+  - **L'orecchio:** dalla fine della voce alla domanda 0,71 s di mediana, 0,76 al massimo (8 frasi, due voci del Mac). Il testo provvisorio di macOS perde l'ultima parola («apri l'HUD» arrivava «apri»), e quello definitivo da solo arriva 2,6 s dopo: a 0,45 s di silenzio glielo si chiede (`finalize`), e arriva in tempo. «HUD» lo scrive «Lud»: lo sa la persona.
+  - **Scelte mie, da guardare con Tony:**
+    - la risposta si chiude da sola dopo il tempo per leggerla (4 parole al secondo) più 15 s; il mouse sopra la tiene aperta, un clic sul puntino la riapre;
+    - in quel tempo si parla senza nome, e la pillola è verde acqua («Parla pure»);
+    - un annuncio («Controllo il prezzo.») sparisce quando arriva il risultato;
+    - i promemoria suonano una volta e restano finché li spunta;
+    - l'icona si nasconde 1,2 s quando O.S.C.A.R. guarda lo schermo o clicca, per non coprirgli niente;
+    - Google si apre solo quando serve, e «mostra» lo porta davanti;
+    - niente schede, animazioni, report e vista meteo: con l'icona vogliono l'HUD. Le mani sugli ologrammi pure; senza HUD resta il mouse di Blender.
+  - **Prove:** `prove/icona.mjs` 32 su 32, `prove/icona-orecchio.mjs` 12 su 12 dopo aver scritto «Lud» come atteso (10 su 12 con «HUD»), `prove/facce.mjs` 20 su 20, `prove/icona-cervello.mjs` 7 su 7 al primo giro; `prove/conversazione-cervello.mjs` 6 su 6 con la persona nuova. Passano anche `ologramma-server` 136, `schede` 33, `voce` 14, `meteo` 37, `cervello-interruzioni` 6, `agenda-consegna` 6 e `avvio-app`. L'HUD (`public/`) non è cambiato e le sue prove non sono state rifatte.
+  - **`prove/cervello-inattivo.mjs` balla:** fallisce 1 volta su 12 anche sul codice di prima (pezzi ogni 70 ms contro una soglia di 100).
+  - **Mai provati:** la voce e il microfono di Tony; il permesso del microfono, che va dato a O.S.C.A.R.app; il secondo monitor; un'app a schermo intero sotto l'icona; le cuffie; la TV vera; il consumo della batteria.
 - **HUD FUI rifatto da zero attorno al nucleo: richiesta di Tony del 30/11, costruito e provato headless, nell'app dal 30/12 su richiesta di Tony, mai visto da lui.** Tony: «rifai una HUD da zero usando la stessa palette, con dettagli veramente utili», in stile FUI (densità, geometrie radiali, proiezioni semitrasparenti). La densità c'è, ma ogni cifra e ogni linea che si muove viene da una misura o da un conto, come dal 27/11: niente codici inventati. Com'è fatto: `fui.js` in **Come è fatto**.
   - **Cosa c'è:**
     - in alto il nastro del tempo, come la scala della prua di un caccia: ±90 minuti, l'ora esatta nel riquadro, i promemoria delle prossime 12 ore come triangoli, il prossimo scritto a destra con la settimana;
@@ -447,6 +468,17 @@ Restano decisioni di Tony, non lavoro sul codice:
   - `lavoratore.mjs`: l'ingresso del worker.
 
   Se cambia solo la lega e ν resta uguale, si rifà solo fs, senza risolvere di nuovo.
+- **La faccia** (`server.mjs`, blocco «La faccia»; dal 30/12): `icona` di casa, `hud` a richiesta. `apriFaccia` accende una e spegne l'altra; `POST /api/faccia {quale}` la cambia dal menu, i segnali `[[hud]]` e `[[icona]]` dal cervello. Ogni 3 s il server guarda se l'HUD è chiuso da 12 s e rimette l'icona. `OSCAR_FACCIA=hud` in `.env` fa tornare l'HUD come casa. Con `OSCAR_NO_OPEN` non si apre niente e la casa è l'HUD.
+  - Al cervello arriva `[schermo: icona]` o `[schermo: HUD]`, da dove viene la domanda (`faccia` in `/api/ask`). All'icona il server manda `testo` (i pezzetti appena nascono) e mai `say`, schede, report o meteo; `mostra_report` si rifiuta da solo.
+  - **Google** si apre quando Playwright lo chiede: il suo `--cdp-endpoint` è `/cdp` del server, che accende Chrome e gli dice dove sta. Con l'HUD si apre all'inizio, come prima.
+  - `runtime/facce.log`: una riga per domanda e per cambio di faccia, senza testo.
+- **`icona.mjs`** compila `mac/icona/` in `runtime/oscar-icona` quando i sorgenti cambiano, la accende e la riaccende se cade; dopo 5 cadute rapide apre l'HUD. Uscita 0: l'ha spenta Tony.
+- **`mac/icona/`** è la mini icona, in Swift senza pacchetti (macOS 26 o più nuovo, per `SpeechAnalyzer`):
+  - `Orecchio.swift`: microfono (`AVAudioEngine`, senza cancellazione dell'eco: non c'è una voce da togliere, e così il cursore del microfono non si muove) e trascrizione sul Mac. La frase finisce con 0,7 s di silenzio (1,6 dopo il solo nome, 2,6 a metà frase). Si riaccende da solo se cambia il microfono o il suono si ferma;
+  - `Filtro.swift`: il nome, le frasi a metà, gli stop. Copia le regole di `public/nome.js` e `oscar.js`: `prove/icona.mjs` controlla che il nome si riconosca uguale;
+  - `Oscar.swift`: di chi è la frase, la domanda al server, la risposta, i promemoria, i guasti. Nel registro mai le frasi;
+  - `Vista.swift` e `main.swift`: puntino, pillola, riquadro, menu; una finestra che non prende mai il fuoco, sopra tutte, su ogni Spazio;
+  - per provarla: `--prova` prende comandi da stdin, `--wav` ascolta un file, `--filtro` prova solo le regole.
 - **`public/`** è l'HUD:
   - `index.html`: la palette sta in variabili CSS.
     - Colori: `--ciano` dominante; `--arancio` e `--rosso` solo per le anomalie; `--blu` per la voce di O.S.C.A.R. accanto al microfono.
@@ -499,7 +531,7 @@ Restano decisioni di Tony, non lavoro sul codice:
   - **L'oggetto vero** (`guarda_oggetto_vero`, dal 17/11): foto vere scaricate in https da indirizzi pubblici, mai aperte sul Mac (tipo e misure dai primi byte, al massimo 2000 px e 3,5 MB), e misure ufficiali. Lo stato è in `mac-mcp.mjs` (`vero`), nella stessa fila degli ologrammi: `ologramma()` rimette le foto dopo quella dell'HUD (`accantoAlVero`), `costruisciInBlender` aggiunge il confronto delle misure (`confrontaMisure`). Si perde se il cervello riparte.
 - **`browser-fx.js`** è iniettato in ogni pagina di Google: tiene i link nella stessa scheda, ritarda di 0,3 s la navigazione di un link cliccato (così il clic si vede sulla pagina di prima) e dice a `__oscarFx` dove O.S.C.A.R. muove il mouse, clicca (col rettangolo del bersaglio) e preme i tasti, in frazioni della finestra. Fino al 30/11 disegnava mirino e clic dentro la pagina: ora li disegna l'HUD (`navigazione.js`).
 - **Avvio:**
-  - `O.S.C.A.R.app`, nella radice della repository, lancia `avvia-app.sh`, che imposta `OSCAR_APP=1`: con l'HUD chiuso per circa 150 secondi, il server si spegne (più tardi se sta facendo memoria, al massimo dopo 5 minuti). I permessi di macOS vanno a O.S.C.A.R.app; dopo la rinomina macOS può richiederli di nuovo.
+  - `O.S.C.A.R.app`, nella radice della repository, lancia `avvia-app.sh`, che imposta `OSCAR_APP=1`: con icona e HUD spenti per circa 150 secondi, il server si spegne (più tardi se sta facendo memoria, al massimo dopo 5 minuti). I permessi di macOS vanno a O.S.C.A.R.app; dopo la rinomina macOS può richiederli di nuovo.
   - `avvia.command` è la via da Terminale. Il registro va nella finestra e i permessi al Terminale; chiudendo l'HUD il server resta acceso.
 - **Per girare servono:** il comando `claude` nel PATH, la rete (`npx` scarica Playwright MCP, e al primo avvio il server scarica il modello delle mani) e `/usr/bin/swiftc`. Blender in `/Applications` (o `OSCAR_BLENDER`) serve solo a `costruisci_in_blender`: senza, lo strumento lo dice. `avvia-app.sh` e `avvia.command` lanciano `npm install` se manca `node_modules/@mediapipe/tasks-vision`. Le impostazioni stanno in `.env` (elenco commentato in `.env.example`).
 
@@ -584,6 +616,11 @@ Restano decisioni di Tony, non lavoro sul codice:
 - **Schede, senza cervello:** `node prove/schede.mjs` (un paio di secondi): campi, fonti, foto finte, la guardia, e nel cervello l'ordine scheda-frase col testo a pezzetti e tutto insieme. Con `--rete` anche il server vero con un claude finto e la foto vera del Colosseo da Wikipedia (porte 4463, 8963, 9363). Nell'HUD le prova `prove/hud-foto.mjs`: tempi, voce che non aspetta, la riga, l'ologramma che resta aperto.
 - **Schede col cervello vero:** `node prove/schede-cervello.mjs base|regola <uscita>`, poi `confronta <base.json> <regola.json>`. Uno O.S.C.A.R. di prova su una copia del codice (porte 4451, 8951, 9351), 10 domande con ricerche: consuma come 10 domande a O.S.C.A.R. per giro. `SCHEDE_N=1` ne fa una sola. A fine giro cancella copia, cartella e conversazione di prova.
 - **Conversazione col cervello vero:** `node prove/conversazione-cervello.mjs [uscita]`. Uno O.S.C.A.R. di prova (`prove/oscar-di-prova.mjs`, porte 4452, 8952, 9352), 12 domande come le manda l'HUD: dirette, con ricerca, un'interruzione col numero della frase, la TV sopra la voce, una frase continuata. Stampa ogni frase coi tempi e controlla i sei criteri scritti in testa al file. Consuma come 12 domande a O.S.C.A.R.
+- **La mini icona:** la pillola compare davvero sullo schermo, il microfono non si apre mai.
+  - `node prove/icona.mjs [cartella-foto]` (45 s): l'icona vera con un server finto.
+  - `node prove/icona-orecchio.mjs` (90 s): due voci del Mac da file, cosa arriva e dopo quanto. Da sola: misura tempi.
+  - `node prove/facce.mjs` (60 s): il server vero che scambia icona e HUD, con icona, HUD e cervello finti.
+  - `node prove/icona-cervello.mjs` (2 minuti): come scrive il cervello vero; consuma come 9 domande.
 - **Il browser:** `prove/hud-foto.mjs` prova la vista a schermo intero con uno screencast finto (una pagina di prenotazione fotografata all'inizio): entrata, nucleo all'attracco, mirino, staffe, colori veri, segnale assente, e la fotografa. `node prove/browser-fx.mjs` (5 s, porte 4611 e 9611, senza O.S.C.A.R.) prova `browser-fx.js` in un Chrome vero, con la funzione `__oscarFx` come la mette il server e il mouse mandato come lo manda Playwright.
 - **L'eco con le casse vere:** `node prove/eco.mjs` (circa un minuto e mezzo). Con O.S.C.A.R. spento e la stanza in silenzio: il Mac parla ad alta voce con due voci del Mac, una da Chrome e una da `afplay`, e conta le parole che il riconoscitore sente col microfono suo (`oggi`), sulla traccia con l'AEC e il controllo automatico del guadagno (`agc`) e senza (`aec`, come l'HUD). Prima di ogni giro mette il cursore del microfono di macOS a 100 (`VOLUME_MIC=60` per un altro valore), lo legge ogni mezzo secondo e alla fine lo rimette dov'era. Il modello vocale lo clona dal profilo dell'HUD. Da rifare cambiando casse (monitor, cuffie).
 - **Interruzioni del cervello:** `node prove/cervello-interruzioni.mjs` (circa 15 s, senza server né modello). Un claude finto non chiude mai il turno; tre domande ravvicinate lo fanno uccidere due volte, e ogni avvio deve riprendere la stessa conversazione. Poi l'impronta: stessa persona riprende, persona cambiata o file senza impronta no.

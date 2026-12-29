@@ -2,32 +2,42 @@
 
 ![O.S.C.A.R.](public/icona.png)
 
-Assistente vocale stile JARVIS per il Mac: ragiona col tuo `~/.claude/CLAUDE.md`, ascolta sempre, parla con una voce di ElevenLabs, naviga su Google, usa le app e lo schermo al posto tuo.
+Assistente stile JARVIS per il Mac: ragiona col tuo `~/.claude/CLAUDE.md`, ascolta sempre, ti risponde per iscritto in una mini icona in alto al centro dello schermo, naviga su Google, usa le app e lo schermo al posto tuo. A richiesta apre l'HUD a schermo intero e parla.
 
 ## Avvio
 Per l’agenda serve Node.js con il modulo integrato `node:sqlite`.
 
-- **App O.S.C.A.R.:** doppio clic su `O.S.C.A.R.app` (o Spotlight, o trascinala nel Dock). Si apre l'HUD a schermo intero: una nube di particelle collassa in una goccia e un'onda disegna gli anelli, in un secondo e mezzo. Se O.S.C.A.R. è già acceso, riapre solo l'HUD. Quando chiudi l'HUD (Cmd+Q), O.S.C.A.R. si spegne da solo entro un paio di minuti, qualcuno in più se sta ancora facendo memoria.
+- **App O.S.C.A.R.:** doppio clic su `O.S.C.A.R.app` (o Spotlight, o trascinala nel Dock). Compare un puntino ciano in alto al centro. La prima volta il Mac chiede il **microfono** per O.S.C.A.R.: serve il tuo sì. Per spegnerlo, tasto destro sul puntino → «Spegni O.S.C.A.R.»; il resto si spegne da solo entro un paio di minuti, qualcuno in più se sta ancora facendo memoria.
 - Se macOS richiede nuovamente Accessibilità o Registrazione schermo, scegli **O.S.C.A.R.** nelle Impostazioni di Sistema.
 - **Da Terminale:** `./avvia.command`. Ctrl-C o chiudere la finestra spegne tutto.
+
+## La mini icona
+- **Puntino ciano:** ti ascolta. **Pillola:** mentre lo chiami scrive quello che dici, poi cosa sta facendo («Cerco in rete»). **Riquadro:** la risposta, che prende il posto di quella prima.
+- **Verde acqua, «Parla pure»:** puoi continuare senza dire il nome.
+- **Arancione:** qualcosa non va, e c'è scritto cosa.
+- La risposta si chiude da sola quando hai avuto il tempo di leggerla. Col mouse sopra resta; un clic sul puntino la riapre.
+- **Fermarlo:** «Oscar, fermati», o il quadratino nella pillola.
+- **I promemoria** suonano una volta e restano finché li spunti.
+- **L'HUD:** «Oscar, apri l'HUD», o tasto destro sul puntino. Quando lo chiudi (Cmd+Q) torna il puntino. Schede, report, vista meteo, mani e voce sono lì; tutto quello che segue sull'HUD vale quando è aperto.
+- **Quanto ti sente bene:** di' «Oscar, prova» venti volte, dal tuo posto. L'icona conta.
 
 ## Parlare con O.S.C.A.R.
 L’assistente si chiama **O.S.C.A.R.** e si pronuncia **Oscar**. Puoi dire «Ciao Oscar» oppure «Oscar, che ore sono?».
 - **Sempre in ascolto**, senza tasti: O.S.C.A.R. capisce da solo quando parli con lui. Una frase è per lui se:
   - contiene il suo nome (anche sbagliato di una lettera dal riconoscitore);
-  - la cominci entro 15 secondi da quando ha finito di parlare: così puoi continuare il discorso senza ripetere il nome, anche solo con un «sì».
+  - la cominci mentre leggi la sua risposta, o entro 15 secondi da quando ha finito: così puoi continuare il discorso senza ripetere il nome, anche solo con un «sì».
 
   Nient'altro passa: né la TV, né un «dimmi» detto a qualcun altro. Il cervello sa anche quale delle due è: senza il nome, nel dubbio tace (`[ignora]`). Con l'ologramma aperto vale lo stesso: «O.S.C.A.R., esplodilo».
 - **Il cervello** è un processo Claude Code sempre acceso, con Opus 5.6 (si cambia con `OSCAR_MODEL` in `.env`). Risponde a effort basso, con la prima parola in circa un secondo. Per un ologramma, una ricerca con un report o un calcolo, dice prima una frase breve («Te lo costruisco.») e poi lavora a effort alto. Si cambiano in `.env` con `OSCAR_EFFORT` e `OSCAR_EFFORT_PENSA`.
 - **Va dritto al punto:** se sa la risposta la dice subito («Fa trecentonovantuno.»). Se deve cercare dice cosa controlla («Controllo il prezzo.»), poi tace finché non ha il risultato.
 - **Ti lascia finire:** se ti fermi a metà frase, su un «che…», un «e…» o un «ehm», aspetta un paio di secondi e fa «mh-mh» per dirti che ti sta ascoltando. Se riprendi a parlare mentre pensa alla risposta, ricomincia con la frase intera.
-- **Interromperlo:** mentre parla puoi parlargli sopra, come con una persona: si zittisce, ti ascolta fino alla fine e ti risponde sapendo fin dove l'avevi sentito. Se a parlargli sopra era la TV, riprende la frase da dove si era fermato. «Stop», «basta» o «aspetta un attimo» lo fermano e basta. `Esc` lo zittisce. Ti sente anche mentre parla perché Chrome toglie dal microfono la sua voce che esce dalle casse.
+- **Interromperlo (HUD):** mentre parla puoi parlargli sopra, come con una persona: si zittisce, ti ascolta fino alla fine e ti risponde sapendo fin dove l'avevi sentito. Se a parlargli sopra era la TV, riprende la frase da dove si era fermato. «Stop», «basta» o «aspetta un attimo» lo fermano e basta. `Esc` lo zittisce. Ti sente anche mentre parla perché Chrome toglie dal microfono la sua voce che esce dalle casse.
 - **La scheda dell'ascolto:** in basso, sotto la goccia, O.S.C.A.R. scrive quello che dici mentre lo dici. A frase finita aggiunge cosa ne ha fatto: «PER O.S.C.A.R. · NOME», «PER O.S.C.A.R. · CONVERSAZIONE», «NON PER O.S.C.A.R.». Così vedi subito perché non ti ha risposto.
-- **Privacy:** l'ascolto usa il riconoscimento vocale locale di Chrome: l'audio della stanza non esce dal Mac. Le frasi della scheda dell'ascolto restano sullo schermo e non finiscono in nessun registro. In `runtime/ascolto.log` O.S.C.A.R. annota solo se una frase era per lui e la prima parola di quelle scartate, per capire come il riconoscitore ti sente.
+- **Privacy:** l'ascolto usa il riconoscimento vocale del Mac (con l'HUD, quello locale di Chrome): l'audio della stanza non esce dal Mac. Le frasi della scheda dell'ascolto restano sullo schermo e non finiscono in nessun registro. In `runtime/ascolto.log` O.S.C.A.R. annota solo se una frase era per lui e la prima parola di quelle scartate, per capire come il riconoscitore ti sente.
 
 Se il cervello tace per 45 secondi, sullo schermo appare un avviso. Puoi dire «stop» o premere Esc. Dopo tre minuti senza progressi il turno si interrompe automaticamente. Il limite sale a sette minuti durante l’uso di uno strumento. Puoi quindi fare una nuova domanda.
 
-## Cosa vedi
+## Cosa vedi nell'HUD
 - **La goccia è il cervello di O.S.C.A.R.** Tutto quello che si muove segue la fisica vera, come una goccia d'acqua che vibra:
   - in attesa trema appena, come una goccia ferma;
   - quando parli vibra col tuo microfono, e l'anello dello spettro mostra le tue frequenze (basse in basso, alte in alto);
@@ -70,12 +80,13 @@ Se il cervello tace per 45 secondi, sullo schermo appare un avviso. Puoi dire «
 - **Memoria:** quando una conversazione finisce (3 minuti di silenzio, o chiudi l'HUD), O.S.C.A.R. la rilegge e si segna quello che varrà ancora tra un mese: persone, gusti, abitudini, correzioni. Niente salute, soldi o password, a meno che tu non glielo chieda. Se riapri O.S.C.A.R. entro 2 ore, riprende la conversazione da dove eravate. Puoi chiedergli «cosa ricordi di me?» o dirgli «dimentica…».
 - **Orologio e agenda:** sa sempre che ore sono. Se gli chiedi qualcosa per dopo («ricordami alle 18 di chiamare la mamma», «tra un'ora guarda se è uscito il trailer di GTA 6»), se lo segna e all'ora giusta parla lui per primo, anche se nel frattempo O.S.C.A.R. si è riavviato. Funziona solo con O.S.C.A.R. acceso e il Mac sveglio: se a quell'ora era spento o in stop, te lo dice appena si riaccende. L’avviso resta in agenda finché l’interfaccia lo mostra o ne termina la lettura. Se perdi la consegna, riappare con il risultato salvato. Se l’esecuzione si è interrotta, indica che l’esito è da verificare. A batteria il Mac può andare in stop.
 
-## La voce
+## La voce (solo con l'HUD)
 - È «Warm Agent Voice» di ElevenLabs, americana, che parla italiano. Serve la chiave in `.env` (`ELEVENLABS_API_KEY`) e un piano a pagamento: col piano gratuito ElevenLabs non dà le voci della sua libreria. Un'altra voce si sceglie con `ELEVENLABS_VOICE_ID`.
 - Consuma crediti: col tuo Starter, circa 60.000 caratteri al mese. Quando finiscono, o se ElevenLabs rifiuta la chiave, parla la voce del Mac fino al riavvio: mai le due voci alternate. Se cade la rete, salta solo quella frase. Accanto alla goccia c'è scritto quale voce sta parlando: ELEVENLABS o MAC.
 - La voce del Mac è quella che scegli in Impostazioni di Sistema → Accessibilità → Contenuti letti → Voce di sistema (anche una voce di Siri), se è italiana; altrimenti la migliore italiana installata. `OSCAR_MAC_VOICE` in `.env` la scavalca.
 
 ## Come funziona
+- `mac/icona/`: la mini icona e il suo orecchio, in Swift; `icona.mjs` la compila e la tiene accesa.
 - `server.mjs`: avvio, finestre, pannello del browser (screencast), voce e cervello.
 - `brain.mjs`: un processo Claude Code sempre acceso (stream-json), interrotto quando arriva una domanda nuova.
 - `voice.mjs`: la voce, con ElevenLabs o col Mac (`say`).

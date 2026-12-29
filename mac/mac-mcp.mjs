@@ -540,6 +540,8 @@ TOOLS.push({
   annotations: { title: 'Report sullo schermo', readOnlyHint: true },
   run: async (a) => {
     const n = Array.isArray(a.blocchi) ? a.blocchi.length : 0;
+    const s = await fetch(`http://127.0.0.1:${PORTA}/api/status`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => null);
+    if (n && s?.faccia === 'icona') throw new ToolError("l'HUD è chiuso e il report non si vede: scrivi a Tony i risultati, brevi, oppure apri l'HUD con [[hud]] se te l'ha chiesto");
     return n ? `Report sullo schermo: ${n} blocchi. Immagini e video che non si caricano restano vuoti.` : 'Report chiuso.';
   },
 });

@@ -3,7 +3,7 @@
 cd "$(dirname "$0")"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 PORT=$(node --input-type=module -e 'import { env } from "./config.mjs"; console.log(env.OSCAR_PORT || 4321)') || exit 1
-if curl -s -m 1 "localhost:$PORT/api/status" > /dev/null; then # già acceso: riapro l'HUD, se non c'è
+if curl -s -m 1 "localhost:$PORT/api/status" > /dev/null; then # già acceso: riaccendo l'icona (o l'HUD), se non c'è
   curl -s -X POST -H 'content-type: application/json' "localhost:$PORT/api/hud" > /dev/null
   exit 0
 fi

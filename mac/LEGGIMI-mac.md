@@ -25,7 +25,7 @@ Senza `--porta` vale 4321; una porta non valida non ripiega sulla 4321, così un
 | `apri_app`, `chiudi_app` | nome approssimato, in italiano o in inglese («calcolatrice», «chat gpt»); chiusura sempre gentile, come cmd+Q |
 | `app_aperte`, `app_installate` | elenchi |
 | `permessi` | stato dei permessi, quale app li riceve; `apri` apre il pannello delle Impostazioni |
-| `mostra_report` | il report a schermo intero nell'HUD; lo strumento risponde e basta, i blocchi li legge `brain.mjs` dalla chiamata |
+| `mostra_report` | il report a schermo intero nell'HUD (con la mini icona si rifiuta); lo strumento risponde e basta, i blocchi li legge `brain.mjs` dalla chiamata |
 | `ricorda` | segna un compito in `runtime/agenda.sqlite` con `tra_minuti` oppure `alle` («18:00», o «2026-11-07T08:30»); a batteria aggiunge l'avviso che il Mac può andare in stop |
 | `agenda` | elenca i compiti; `togli` li cancella per numero. All'ora giusta li consegna `server.mjs` (vedi `agenda.mjs`) |
 | `mostra_ologramma` | apre nell'HUD un ologramma 3D fatto di pezzi con misure in mm (forme, materiali, carichi e vincoli come in `public/ologramma/LEGGIMI-ologramma.md`); ogni pezzo può portare `materiale_vero` e `fattura` da una ricerca, e la risposta elenca i pezzi a cui mancano; `colore` («#e53935») colora il pezzo nei modi ologramma e solido |

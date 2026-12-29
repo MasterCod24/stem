@@ -13,7 +13,7 @@ const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function avviaOscarDiProva({ porta, pw, cdp, log, persona = (p) => p }) {
+export async function avviaOscarDiProva({ porta, pw, cdp, log, persona = (p) => p, ambiente = {} }) {
   const copia = fs.mkdtempSync(path.join(os.tmpdir(), 'oscar-copia-'));
   const prova = fs.mkdtempSync(path.join(os.tmpdir(), 'oscar-cervello-'));
   execFileSync('/usr/bin/rsync', ['-a', '--exclude', '.git', '--exclude', 'node_modules', '--exclude', 'runtime', '--exclude', '.claude', '--exclude', '.env', `${REPO}/`, `${copia}/`]);
@@ -25,7 +25,7 @@ export async function avviaOscarDiProva({ porta, pw, cdp, log, persona = (p) => 
   await pausa(1500);
   const server = spawn(process.execPath, ['server.mjs'], { cwd: copia, stdio: ['ignore', uscita, uscita],
     env: { HOME: os.homedir(), USER: os.userInfo().username, PATH: process.env.PATH, OSCAR_CERVELLO: prova, OSCAR_PORT: String(porta),
-      OSCAR_BROWSER_PORT: String(pw), OSCAR_CDP_PORT: String(cdp), OSCAR_NO_OPEN: '1' } });
+      OSCAR_BROWSER_PORT: String(pw), OSCAR_CDP_PORT: String(cdp), OSCAR_NO_OPEN: '1', ...ambiente } });
   const base = `http://localhost:${porta}`;
   let su = false;
   for (let i = 0; i < 90 && !su; i++) { await pausa(1000); su = await fetch(`${base}/api/status`).then((r) => r.ok).catch(() => false); }

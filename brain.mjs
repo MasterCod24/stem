@@ -11,6 +11,7 @@ import path from 'node:path';
 //   [[mostra]]      compito complesso: apri il pannello del browser nell'HUD
 //   [anim: words]   animazione che spiega (Wikimedia Commons), che il server fa diventare una scheda
 //   [[vedi: nome | cos'è | numeri | fonte sito]]   una scheda nell'HUD, legata alla frase che la nomina (schede.mjs)
+//   [[hud]] [[icona]]   Tony vuole l'HUD a schermo intero, o tornare alla mini icona (server.mjs, apriFaccia)
 //   [[pensa]]       compito complesso: il server lo rilancia subito con l'effort alto (server.mjs, /api/ask)
 const TAG = /\[\[?\s*([a-zà-ù]+)\s*(?::\s*([^\]]*?))?\s*\]\]?/gi;
 // Il segnaposto di una scheda nel parlato: un carattere che nessuno scrive. Una frase finisce anche se dopo il punto c'è lui.
@@ -140,6 +141,7 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
       if (n === 'ignora' && !T.spoke) { T.ignored = true; T.emit({ t: 'ignore' }); }
       else if (n === 'mostra') T.emit({ t: 'show' });
       else if (n === 'pensa') T.emit({ t: 'pensa' });
+      else if (n === 'hud' || n === 'icona') T.emit({ t: 'hud', apri: n === 'hud' });
       else if (n === 'anim' && arg) T.emit({ t: 'media', kind: n, q: arg.trim() });
       // la scheda resta nel testo come segnaposto, al suo posto fra le frasi: parte subito dopo la frase che la contiene o
       // la precede. Emessa qui, prima delle frasi dello stesso pezzo, dopo una ricerca (testo tutto insieme) finirebbe
@@ -148,6 +150,8 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
       return ' ';
     }).replace(/[*_#`>\[\]]/g, '');
     if (T.ignored) return;
+    const scritto = text.replaceAll(SCHEDA, '');
+    if (scritto) T.emit({ t: 'testo', s: scritto }); // per l'icona: il testo mentre nasce, mezzo secondo prima della prima frase intera
     T.speech += text;
     // La prima frase parte anche se è cortissima ("Certo!"), così la voce comincia subito;
     // dopo, le frasi sotto gli 8 caratteri si uniscono alla successiva invece di bloccare tutto
