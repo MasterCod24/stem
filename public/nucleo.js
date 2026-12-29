@@ -6,11 +6,13 @@
 //     una volta (Runge-Kutta). Ruotano con la goccia, come un flusso congelato nel fluido; quando pensa ci corrono le cariche.
 //   - Gli anelli, dall'interno: la linea di contatto; lo spettro vero (64 bande, basse in basso, alte in alto, a specchio);
 //     una corda chiusa che segue l'equazione delle onde (la voce la eccita dall'alto, il microfono dal basso, il pensiero
-//     con impulsi che girano e interferiscono); una scala graduata con l'inerzia di un giroscopio; l'anello esterno.
+//     con impulsi che girano e interferiscono); il quadrante del turno (finestra per parlare senza nome, secondi del
+//     pensiero, frase in corso: S.giro); l'anello esterno.
 //   - L'avvio: una nube che ruota collassa nella goccia, ogni particella su un oscillatore smorzato (spirale vera); poi
 //     un'onda d'urto disegna gli anelli. Pronto in 1,45 s.
 // Contratto con oscar.js: TIMING e createScene(canvas, S) → { frame, anchor, assembling, renderer, strato }.
 // S.spettro (facoltativo): 64 bande del microfono o della voce, byte da getByteFrequencyData.
+// S.giro (facoltativo): { modo: 'finestra' | 'pensa' | 'parla' | null, f: 0..1 }, l'arco del quadrante del turno.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -24,6 +26,7 @@ export const TIMING = { formEnd: 0.85, reveal: 0.9, ready: 1.45 };
 const CY = 0.11;   // centro del nucleo: 39% dall'alto
 const RS = 0.15;   // raggio della goccia
 const RO = 0.33;   // anello più esterno: lì oscar.js appoggia i dati
+const S_CASA = 0.92; // a casa il nucleo è al 92%: sopra c'è il nastro del tempo, ai lati i pannelli (fui.js)
 const R = { base: 0.166, spe0: 0.176, spe1: 0.224, corda: 0.252, scala: 0.274, out: RO };
 const RING_IN = 0.158, RING_OUT = 0.346;
 const C_URTO = 0.9;          // velocità dell'onda d'urto dell'avvio (unità/s): attraversa gli anelli in 0,2 s
@@ -313,8 +316,9 @@ const BODY_FRAG = /* glsl */`
 
 // Anelli: un solo frammento sulla corona, che sceglie l'anello dal raggio. u = giri in senso orario con 0 in alto.
 const RING_FRAG = /* glsl */`
-  uniform float uPxL, uClock, uThink, uListen, uSpeak, uAl, uSmall, uScala;
+  uniform float uPxL, uClock, uThink, uListen, uSpeak, uAl, uSmall, uGiro, uGiroA;
   uniform vec4 uRev; uniform float uRevOut;
+  uniform vec3 uGiroC;
   uniform sampler2D uCorda, uSpettro;
   uniform vec3 cCyan, cBlue, cAqua, cIce, cAlarm;
   varying vec2 vL;
@@ -352,14 +356,21 @@ const RING_FRAG = /* glsl */`
       float d = r - (R_CORDA + 0.0105 * s);
       col += mix(tint, cIce, e) * cov(d / px, 1.15 + 0.8 * e) * (0.32 + 1.3 * e) * revm(u0, uRev.z, pu);
     } else if (r < (R_SCALA + R_OUT) * 0.5) {
-      // scala graduata: tacche ogni 2°, 10° e 30°, che girano con l'inerzia di un giroscopio
-      float u = u0 + uScala, rv = revm(u, uRev.w, pu);
-      float n = 180.0, fi = u * n, k = floor(fi + 0.5), dpx = abs(fi - k) * pu / n;
-      float m10 = 1.0 - step(1.0, mod(k + 0.5, 5.0)), m30 = 1.0 - step(1.0, mod(k + 0.5, 15.0));
-      float len = mix(mix(0.004, 0.008, m10), 0.013, m30);
-      float dens = max(m10, smoothstep(2.5, 5.0, pu / n)) * (1.0 - uSmall * (1.0 - m30));
-      float tk = cov(dpx, mix(mix(1.0, 1.2, m10), 1.5, m30)) * band(r, R_SCALA, R_SCALA + len, px) * dens * mix(mix(0.3, 0.45, m10), 0.7, m30);
-      col += tint * (cov((r - R_SCALA) / px, 1.0) * 0.4 + tk) * rv;
+      // il quadrante del turno: 60 tacche ferme, più lunghe ogni 5, e un arco dall'alto in senso orario fino a uGiro.
+      // Dice una cosa vera per volta (oscar.js): la finestra per parlare senza nome che si svuota, i secondi del pensiero
+      // (una tacca al secondo, un giro al minuto), la frase che sta dicendo
+      float u = fract(u0), rv = revm(u, uRev.w, pu);
+      float fi = u * 60.0, k = floor(fi + 0.5), dpx = abs(fi - k) * pu / 60.0;
+      float m5 = 1.0 - step(1.0, mod(k + 0.5, 5.0));
+      float len = mix(0.0055, 0.012, m5);
+      float dentro = uGiroA * (1.0 - step(uGiro, u));
+      float tk = cov(dpx, mix(1.0, 1.5, m5)) * band(r, R_SCALA, R_SCALA + len, px) * (1.0 - uSmall * (1.0 - m5));
+      float rA = R_SCALA - 0.0042;
+      float arco = cov((r - rA) / px, 2.4) * uGiroA * arcm(u, uGiro, pu);
+      float du = u - uGiro; du -= floor(du + 0.5);
+      float punta = uGiroA * step(0.002, uGiro) * exp(-sq(du * pu / 2.5)) * cov((r - rA) / px, 6.0);
+      col += tint * (cov((r - R_SCALA) / px, 1.0) * 0.3 + tk * mix(0.32, 0.6, m5) * (1.0 - dentro)) * rv;
+      col += uGiroC * (tk * dentro * 1.1 + arco * 0.85 + punta * 1.4) * rv;
     } else {
       // anello esterno: una linea con quattro varchi ai punti cardinali e tacche ogni 5°
       float rv = revm(u0, uRevOut, pu), uq = fract(u0 * 4.0), p4 = pu * 0.25;
@@ -486,6 +497,9 @@ export async function createScene(canvas, S) {
     violet: col(0x5a2a9a), deep: col(0x241050), rim: col(0x36ffd6), orange: col(0xff8a1f), red: col(0xff2e2e),
   };
   const alarm = new THREE.Color(0, 0, 0);
+  // i colori dell'arco del turno: verde acqua la finestra (passa come per O.S.C.A.R., come l'esito della scheda dell'ascolto),
+  // ciano il pensiero, bianco ghiaccio la voce
+  const GIRO_C = { finestra: C.aqua, pensa: C.cyan, parla: C.ice };
   const rnd = rng(2026);
 
   // i dati di corda e spettro passano alla GPU come due righe di byte
@@ -502,7 +516,7 @@ export async function createScene(canvas, S) {
     uMic: { value: 0 }, uListen: { value: 0 }, uThink: { value: 0 }, uSpeak: { value: 0 }, uAudio: { value: 0 },
     uDens: { value: 1 }, uAl: { value: 0 }, uVis: { value: 0 }, uCore: { value: 0 }, uSmall: { value: 0 }, uGain: { value: 1 },
     uRotS: { value: new THREE.Matrix3() }, uA: { value: vec8() }, uV: { value: vec8() }, uCorr: { value: 0.12 },
-    uW: { value: LINEA_W }, uScala: { value: 0 }, uRev: { value: new THREE.Vector4() }, uRevOut: { value: 0 },
+    uW: { value: LINEA_W }, uGiro: { value: 0 }, uGiroA: { value: 0 }, uGiroC: { value: new THREE.Color() }, uRev: { value: new THREE.Vector4() }, uRevOut: { value: 0 },
     uCorda: { value: texCorda }, uSpettro: { value: texSpettro },
     uWR: { value: RS }, uWW: { value: 0.01 }, uWA: { value: 0 },
     cRim: { value: C.rim }, cMid: { value: C.mid }, cDeep: { value: C.deep }, cIce: { value: C.ice }, cCyan: { value: C.cyan }, cBlue: { value: C.blue },
@@ -561,7 +575,7 @@ export async function createScene(canvas, S) {
   const corsa = (x) => Math.min(1.1, Math.max(-0.1, x || 0));
   function place() {
     const dock = corsa(S.dock), ppu = H * k;
-    let x = 0, y = CY, s = 1;
+    let x = 0, y = CY, s = S_CASA;
     const cellW = 2 * (W * 0.956 - 132) / 12 + 12, cellH = 2 * (H * 0.914 - 60) / 6 + 12;
     const sDock = (S.dockR || Math.max(20, Math.min(100, 0.45 * cellW, 0.4 * cellH - 8))) / (RO * ppu);
     const dx = ((S.dockX ?? W) - W / 2) / ppu, dy = (H / 2 - (S.dockY ?? H)) / ppu;
@@ -573,7 +587,7 @@ export async function createScene(canvas, S) {
   const goccia = creaGoccia(rnd), corda = creaCorda(rnd);
   const sm = { listen: 0, think: 0, speak: 0, audio: 0, audioLento: 0, mic: 0, micLento: 0, al: 0, giro: 0.02 };
   const liv = new Float32Array(NB), E = new Float64Array(4);
-  let spin = 0, scala = 0, urtato = false, prossimoImpulso = 0;
+  let spin = 0, urtato = false, prossimoImpulso = 0;
   const asse = new THREE.Vector3(0.22, 1, 0.12).normalize(), m4 = new THREE.Matrix4(), tilt = new THREE.Matrix4().makeRotationX(0.32);
   // In quale ordine e quando l'onda d'urto attraversa gli anelli: base, spettro, corda, scala | esterno
   const RAGGI = [R.base, R.spe0, R.corda, R.scala, R.out];
@@ -630,10 +644,9 @@ export async function createScene(canvas, S) {
     }
     texCorda.needsUpdate = true;
 
-    // rotazioni con inerzia (τ = 0,35 s): pensare dà più coppia alla goccia e alla scala
+    // rotazione con inerzia (τ = 0,35 s): pensare dà più coppia alla goccia
     sm.giro += ((0.09 + 0.16 * sm.think) - sm.giro) * (1 - Math.exp(-dt / 0.35));
     spin += dt * sm.giro;
-    scala = (scala + dt * (0.004 + 0.05 * sm.think + 0.01 * sm.speak)) % 1;
     U.uRotS.value.setFromMatrix4(m4.makeRotationAxis(asse, spin).premultiply(tilt));
     U.uCorr.value = 0.12 + 1.1 * sm.think + 0.25 * sm.speak;
 
@@ -641,7 +654,10 @@ export async function createScene(canvas, S) {
     U.uRev.value.set(rivela(t, RAGGI[0]), rivela(t, RAGGI[1]), rivela(t, RAGGI[2]), rivela(t, RAGGI[3]));
     U.uRevOut.value = rivela(t, RAGGI[4]);
     rings.visible = t >= TIMING.reveal;
-    U.uScala.value = scala;
+    // il quadrante del turno: l'arco arriva e se ne va con un filtro RC (0,2 s), il colore va verso quello del modo
+    const g = S.giro, gm = g?.modo && GIRO_C[g.modo];
+    U.uGiroA.value += ((gm ? 1 : 0) - U.uGiroA.value) * (1 - Math.exp(-dt * 20));
+    if (gm) { U.uGiroC.value.lerp(gm, 1 - Math.exp(-dt * 20)); U.uGiro.value = clamp01(g.f); }
     U.uVis.value = THREE.MathUtils.smoothstep(t, 0.2, TIMING.formEnd);
     U.uCore.value = THREE.MathUtils.smoothstep(t, 0.5, TIMING.formEnd);
     const xw = t - TIMING.reveal, rw = RS + xw * C_URTO;
@@ -657,7 +673,7 @@ export async function createScene(canvas, S) {
     U.uPtK.value = Math.max(0.6, Math.min(1, lay.s * 1.25));
     U.uSmall.value = THREE.MathUtils.smoothstep(0.75 - lay.s, 0.0, 0.3);
     // nell'angolo le stesse particelle e le stesse linee stanno in un'area 10 volte più piccola: si abbassano per non bruciare
-    U.uDens.value = Math.min(1, Math.max(0.08, (lay.s * lay.s) / (U.uPtK.value * U.uPtK.value)));
+    U.uDens.value = Math.min(1, Math.max(0.08, (lay.s / S_CASA) ** 2 / (U.uPtK.value * U.uPtK.value)));
     U.uGain.value = Math.min(1, Math.max(0.3, lay.s * 1.1));
     linee.geometry.setDrawRange(0, Math.round(campo.linee * U.uGain.value) * PASSI * 6);
 
@@ -668,10 +684,10 @@ export async function createScene(canvas, S) {
     composer.render(dt);
   }
 
-  // centro, raggio della goccia e dell'anello esterno, in pixel CSS: lì oscar.js appoggia le scritte
+  // centro, raggio della goccia, del quadrante del turno (Rg) e dell'anello esterno, in pixel CSS: lì oscar.js appoggia le scritte
   function anchor() {
     const ppu = H * k;
-    return { x: W / 2 + lay.x * ppu, y: H / 2 - lay.y * ppu, r: RS * lay.s * ppu, R: RO * lay.s * ppu };
+    return { x: W / 2 + lay.x * ppu, y: H / 2 - lay.y * ppu, r: RS * lay.s * ppu, Rg: R.scala * lay.s * ppu, R: RO * lay.s * ppu };
   }
 
   // «ASSEMBLING… N%»: la frazione di particelle già arrivate (inviluppo sotto il 2%)

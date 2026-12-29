@@ -18,6 +18,7 @@
     --ciano-tenue: rgba(62, 230, 255, .32);
     --ciano-velo: rgba(62, 230, 255, .07);
     --acqua: #3dffd0;                       /* il luogo e l'ora attuale nella meteo, e l'esito «per O.S.C.A.R.» */
+    --blu: #3d8bff;                         /* blu elettrico: la voce di O.S.C.A.R. dove sta accanto al microfono (onda, cascata) */
     --testo: rgba(222, 251, 255, .94);
     --testo-2: rgba(150, 222, 238, .7);
     --arancio: #ff9b33;                     /* solo attenzione: ascolto spento, calcolo fallito */
@@ -43,20 +44,16 @@
       linear-gradient(var(--s) 0 0) right bottom / 10px 1px, linear-gradient(var(--s) 0 0) right bottom / 1px 10px;
     background-repeat: no-repeat; opacity: .85; }
 
-  /* ---------- Attorno al nucleo: scritta di stato e dati a raggiera. oscar.js li porta con le molle: seguono l'anello con un
-     filo di ritardo, e i fili si tendono ---------- */
+  /* ---------- Attorno al nucleo: la scritta di stato sotto gli anelli, col suo filo, e l'etichetta dell'arco del turno.
+     oscar.js le porta con le molle: seguono l'anello con un filo di ritardo, e il filo si tende ---------- */
   #fili { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; transition: opacity var(--t-lieve) var(--lieve); }
   #fili polyline { fill: none; stroke: var(--ciano); stroke-width: 1; opacity: .5; transition: opacity var(--t-lieve) var(--lieve); }
   #fili circle { fill: var(--ciano); opacity: .9; transition: opacity var(--t-lieve) var(--lieve); }
   #fili .spento { opacity: 0; }
-  #status, #small, .raggio, #anomalia { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; will-change: transform; }
-  #status { font: 300 12px/1 var(--sottile); letter-spacing: .26em; color: var(--ciano-vivo); text-shadow: var(--bagliore); }
+  #status, #small, #anomalia, #giro { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; will-change: transform; }
+  #status { font: 300 13px/1 var(--sottile); letter-spacing: .32em; color: var(--ciano-vivo); text-shadow: var(--bagliore); }
   #small { font: 400 9.5px/1 var(--mono); letter-spacing: .16em; color: var(--ciano); opacity: 0; transition: opacity var(--t-lieve) var(--lieve); text-shadow: var(--bagliore); }
   #small.on { opacity: .9; }
-  .raggio { transition: opacity var(--t-lieve) var(--lieve); contain: layout style; }
-  .raggio b { display: block; font: 400 8.5px/1 var(--mono); letter-spacing: .22em; color: var(--testo-2); }
-  .raggio span { display: block; margin-top: 5px; font: 200 15px/1 var(--sottile); letter-spacing: .12em; color: var(--testo); text-shadow: var(--bagliore); }
-  .raggio.destra { text-align: left; } .raggio.sinistra { text-align: right; }
   .spento { opacity: 0 !important; }
   #anomalia { font: 400 10.5px/1 var(--mono); letter-spacing: .2em; color: var(--arancio); opacity: 0; transition: opacity var(--t-lieve) var(--lieve);
     text-shadow: 0 0 8px currentColor; }
@@ -64,29 +61,98 @@
   #anomalia.critico { color: var(--rosso); animation: allerta .55s ease-in-out infinite alternate; }
   #anomalia::before { content: "▲ "; }
   @keyframes allerta { to { opacity: .45; } }
+  /* l'etichetta in punta all'arco del turno: i secondi che restano per parlare senza nome, quelli del pensiero, la frase */
+  #giro { font: 400 9.5px/1 var(--mono); letter-spacing: .14em; color: var(--testo); text-shadow: var(--bagliore); opacity: 0; }
+  #giro.on { opacity: .95; }
+  #giro.finestra { color: var(--acqua); text-shadow: 0 0 6px rgba(61, 255, 208, .6); }
 
-  /* ---------- Ai bordi: ora e memoria in alto, gli eventi a destra. Numeri veri; ogni evento si spegne col suo tempo di
-     dimezzamento (oscar.js), così la luce dice quanto è vecchio ---------- */
-  .bordo { position: fixed; pointer-events: none; font: 400 8.5px/1.45 var(--mono); letter-spacing: .14em; color: var(--testo-2);
-    transition: opacity var(--t-lieve) var(--lieve); contain: strict; }
-  #cima { left: 1.6vw; right: 1.6vw; top: 1.5vh; height: 14px; display: flex; justify-content: space-between; gap: 2vw; opacity: .75; }
-  #cima b { font-weight: 400; color: var(--ciano); text-shadow: var(--bagliore); }
-  #colonna-dx { right: 1.6vw; top: 7vh; bottom: 7vh; width: 31.5em; overflow: hidden; opacity: .6; text-align: right; } /* 42 caratteri: l'evento più lungo con l'ora intera */
-  #eventi { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; white-space: pre; }
-  #eventi div { transition: opacity var(--t-lieve) var(--lieve), transform var(--t-molla) var(--molla); }
+  /* ---------- I pannelli (fui.js): proiezioni semitrasparenti ai lati, girate verso Tony come le pareti di una cabina.
+     Ogni numero è misurato o contato: niente codici inventati. Scritte solo con textContent ---------- */
+  .fui { position: fixed; pointer-events: none; transition: opacity var(--t-lieve) var(--lieve); }
+  .pannello { width: min(24vw, 400px); padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; overflow: hidden; contain: layout style;
+    background: linear-gradient(180deg, rgba(62, 230, 255, .075), rgba(0, 40, 60, .14) 24%, rgba(0, 14, 22, .26)),
+      repeating-linear-gradient(0deg, rgba(62, 230, 255, .03) 0 1px, transparent 1px 3px);
+    box-shadow: inset 0 1px 0 rgba(62, 230, 255, .32); }
+  .pannello.sx { left: 1.6vw; transform: perspective(1400px) rotateY(12deg); transform-origin: 0 50%; }
+  .pannello.dx { right: 1.6vw; transform: perspective(1400px) rotateY(-12deg); transform-origin: 100% 50%; }
+  /* il bordo esterno, da dove parte la proiezione */
+  .pannello::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1px; opacity: .55;
+    background: linear-gradient(transparent, var(--ciano) 18%, var(--ciano) 82%, transparent); }
+  .pannello.sx::after { left: 0; } .pannello.dx::after { right: 0; }
+  .pannello > header { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-bottom: 6px; white-space: nowrap;
+    font: 400 9px/1 var(--mono); letter-spacing: .26em; color: var(--ciano); text-shadow: var(--bagliore);
+    background: linear-gradient(90deg, var(--ciano-tenue), transparent) left bottom / 100% 1px no-repeat; }
+  .pannello > header span:last-child { color: var(--testo-2); text-shadow: none; letter-spacing: .14em; overflow: hidden; text-overflow: ellipsis; }
+  .riga { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; white-space: nowrap; min-width: 0; }
+  .riga b, .griglia b { flex: none; font: 400 8px/1.2 var(--mono); letter-spacing: .2em; color: var(--testo-2); }
+  .riga span, .griglia span { min-width: 0; font: 400 10.5px/1.2 var(--mono); letter-spacing: .05em; color: var(--testo); overflow: hidden; text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums; }
+  .riga span.att, .griglia span.att { color: var(--arancio); text-shadow: 0 0 6px rgba(255, 155, 51, .6); }
+  .riga span.per { color: var(--acqua); text-shadow: 0 0 6px rgba(61, 255, 208, .6); }
+  .grande { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; white-space: nowrap; }
+  .grande span:first-child { font: 200 21px/1 var(--sottile); letter-spacing: .18em; color: #fff; text-shadow: var(--bagliore); }
+  .grande span:last-child { font: 400 12px/1 var(--mono); color: var(--ciano-vivo); text-shadow: var(--bagliore); font-variant-numeric: tabular-nums; }
+  /* la regola di tutte le tele (fissa, a schermo intero) è per quella del nucleo: le tele dei pannelli stanno nel flusso */
+  .pannello canvas, #n-tela { position: static; inset: auto; display: block; width: 100%; min-height: 0; }
+  /* l'oscilloscopio: reticolo a 10 divisioni per 4, la riga dello zero più chiara */
+  .onda { flex: none; height: 92px; outline: 1px solid rgba(62, 230, 255, .13);
+    background: linear-gradient(rgba(62, 230, 255, .2) 0 0) 0 50% / 100% 1px no-repeat,
+      repeating-linear-gradient(90deg, rgba(62, 230, 255, .07) 0 1px, transparent 1px 10%),
+      repeating-linear-gradient(0deg, rgba(62, 230, 255, .07) 0 1px, transparent 1px 25%); }
+  .metro { flex: none; position: relative; height: 7px; background: repeating-linear-gradient(90deg, rgba(62, 230, 255, .13) 0 3px, transparent 3px 5px); }
+  .metro i { position: absolute; inset: 0; clip-path: inset(0 100% 0 0);
+    background: repeating-linear-gradient(90deg, var(--ciano-vivo) 0 3px, transparent 3px 5px); }
+  .metro i.picco { left: 0; right: auto; width: 2px; clip-path: none; background: #fff; box-shadow: 0 0 6px var(--ciano); }
+  .scala-db { flex: none; display: flex; justify-content: space-between; margin-top: -3px; font: 400 7.5px/1 var(--mono); letter-spacing: .04em; color: var(--testo-2); }
+  .cascata { flex: 1; min-height: 40px; outline: 1px solid rgba(62, 230, 255, .13); image-rendering: pixelated; }
+  .barra { flex: none; position: relative; height: 2px; background: var(--ciano-velo); }
+  .barra i { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); background: var(--ciano); box-shadow: 0 0 6px var(--ciano); }
+  .barra.acqua i { background: var(--acqua); box-shadow: 0 0 6px var(--acqua); }
+  .spark { flex: none; height: 36px; }
+  #s-fps-g { height: 70px; }
+  .griglia { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; align-items: baseline; }
+  .griglia span { text-align: right; white-space: nowrap; }
+  /* i passi del turno: una linea del tempo verticale, coi secondi da quando Tony ha finito la domanda */
+  #c-passi { list-style: none; position: relative; display: flex; flex-direction: column; justify-content: flex-start; gap: 3px;
+    flex: 1; min-height: 6.5em; padding-left: 13px; overflow: hidden; font: 400 9.5px/1.3 var(--mono); letter-spacing: .05em; color: var(--testo); }
+  #c-passi li { position: relative; display: flex; gap: 9px; white-space: nowrap; }
+  #c-passi li::before { content: ""; position: absolute; left: -13px; top: 3px; width: 5px; height: 5px; box-sizing: border-box; border: 1px solid var(--ciano); background: #000; }
+  #c-passi li:last-child::before { background: var(--ciano); box-shadow: 0 0 6px var(--ciano); }
+  #c-passi li:not(:last-child)::after { content: ""; position: absolute; left: -11px; top: 8px; width: 1px; height: calc(100% + 3px); background: var(--ciano-tenue); }
+  #c-passi li em { flex: none; width: 4.4em; font-style: normal; text-align: right; color: var(--testo-2); font-variant-numeric: tabular-nums; }
+  #c-passi li span { overflow: hidden; text-overflow: ellipsis; }
+  #p-ingresso, #p-cervello { top: 7.4vh; height: 57vh; }
+  #p-sistema, #p-registro { bottom: 3vh; height: 26.5vh; }
+  #eventi { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; white-space: pre;
+    font: 400 8.5px/1.45 var(--mono); letter-spacing: .12em; color: var(--testo-2); text-align: right; }
+  #eventi div { flex: none; transition: opacity var(--t-lieve) var(--lieve), transform var(--t-molla) var(--molla); }
   @starting-style { #eventi div { opacity: 0; transform: translateX(14px); } }
-  /* Spenti col report, la meteo e l'ologramma (hanno le loro barre), e col browser i dati a raggiera, che finirebbero sulla
-     pagina. !important: le opacità sopra sono per ID e vincerebbero */
-  body.olo .bordo, body.report .bordo, body.meteo .bordo, body.olo #fili, body.report #fili, body.meteo #fili, body.olo .raggio, body.report .raggio, body.meteo .raggio,
-  body.browsing .raggio { opacity: 0 !important; }
-  /* Col browser gli eventi restano, sotto la pagina a destra: le ultime otto righe */
-  body.browsing #colonna-dx { top: auto; bottom: 14px; height: 8.4em; opacity: .85; }
-  /* All'avvio si vede solo la goccia che si forma: dati, fili e bordi arrivano quando gli anelli ci sono (ready) */
-  body:not(.ready) .bordo, body:not(.ready) #fili, body:not(.ready) .raggio { opacity: 0 !important; }
+
+  /* ---------- In alto: il nastro del tempo, come la scala della prua di un caccia. Tacche ogni 5 minuti, ore e quarti scritti,
+     l'ora esatta nel riquadro al centro, i promemoria dell'agenda come triangoli sul nastro ---------- */
+  #nastro { left: 1.6vw; right: 1.6vw; top: 1.3vh; height: 42px; display: grid; grid-template-columns: minmax(0, 1fr) min(46vw, 720px) minmax(0, 1fr); gap: 2vw; }
+  #nastro .id b { font: 400 11px/1 var(--mono); letter-spacing: .32em; color: var(--ciano); text-shadow: var(--bagliore); }
+  #nastro .id span, #nastro .data span { display: block; margin-top: 6px; font: 400 8.5px/1.25 var(--mono); letter-spacing: .14em; color: var(--testo-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #nastro .data { text-align: right; }
+  #nastro .data b { font: 400 10px/1 var(--mono); letter-spacing: .2em; color: var(--testo); }
+  #nastro .scala { position: relative; height: 42px; }
+  #n-tela { width: 100%; height: 100%; display: block; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+  #n-ora { position: absolute; left: 50%; top: 0; transform: translateX(-50%); padding: 3px 9px 4px; font: 400 12px/1 var(--mono); letter-spacing: .1em; color: #fff;
+    background: #000; outline: 1px solid var(--ciano); box-shadow: 0 0 10px rgba(62, 230, 255, .35); text-shadow: var(--bagliore); font-variant-numeric: tabular-nums; }
+
+  /* Spenti col report, la meteo e l'ologramma (hanno le loro barre); col browser resta solo il registro, sotto la pagina a
+     destra. !important: le opacità sopra sono per ID e vincerebbero */
+  body.olo .fui, body.report .fui, body.meteo .fui, body.browsing .fui:not(#p-registro), body.olo #fili, body.report #fili, body.meteo #fili { opacity: 0 !important; }
+  body.browsing #p-registro { top: auto; bottom: 14px; font-size: 8.5px; height: 8.4em; width: 31.5em; padding: 0; background: none; box-shadow: none; transform: none; opacity: .85; }
+  body.browsing #p-registro > header, body.browsing #p-registro::before, body.browsing #p-registro::after { display: none; }
+  /* le schede di quello che O.S.C.A.R. nomina prendono il posto del pannello dell'ingresso */
+  body.media #p-ingresso { opacity: 0 !important; }
+  /* All'avvio si vede solo la goccia che si forma: pannelli, fili e nastro arrivano quando gli anelli ci sono (ready) */
+  body:not(.ready) .fui, body:not(.ready) #fili { opacity: 0 !important; }
 
   /* ---------- La scheda dell'ascolto: quello che Tony dice, mentre lo dice. Sotto, una riga sola che è il livello del
      microfono, con la balistica di un VU ---------- */
-  #ascolto { position: fixed; left: 0; bottom: 6.5vh; width: min(54vw, 800px); padding: 10px 18px 12px; pointer-events: none;
+  #ascolto { position: fixed; left: 0; bottom: 6.5vh; width: min(46vw, 700px); padding: 10px 18px 12px; pointer-events: none;
     background: linear-gradient(90deg, rgba(62, 230, 255, .09), rgba(62, 230, 255, .03) 55%, rgba(62, 230, 255, 0));
     opacity: .4; transition: opacity var(--t-lieve) var(--lieve); will-change: transform; }
   #ascolto.on { opacity: 1; }
@@ -109,7 +175,6 @@
   body.olo #ascolto header, body.report #ascolto header, body.meteo #ascolto header, body.olo #livello, body.report #livello, body.meteo #livello,
   body.olo #ascolto::before, body.report #ascolto::before, body.meteo #ascolto::before { display: none; }
   body.olo #frase, body.report #frase, body.meteo #frase { margin: 0; min-height: 0; font-size: 12px; line-height: 16px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
   /* Le schede (schede.js): le cose che O.S.C.A.R. nomina mentre parla. Una grande, le precedenti ridotte a una riga sotto;
      compatte col browser o nell'angolo. Entrano su una molla; quando la pila si sposta, schede.js le porta con la stessa curva.
      Solo nomi e numeri, mai frasi: la voce resta il canale principale */
@@ -263,22 +328,63 @@
   <div id="status"></div>
   <div id="small"></div>
   <div id="anomalia"></div>
-  <div class="raggio destra" id="d-voce"><b>VOICE</b><span></span></div>
-  <div class="raggio destra" id="d-latenza"><b>RESPONSE</b><span></span></div>
-  <div class="raggio sinistra" id="d-ascolto"><b>AUDIO INPUT</b><span></span></div>
-  <div class="raggio sinistra" id="d-sistemi"><b>SYSTEMS</b><span></span></div>
-  <div class="raggio sinistra" id="d-grafica"><b>RENDER</b><span></span></div>
+  <div id="giro" class="fui"></div>
 
-  <div class="bordo" id="cima"><span><b>O.S.C.A.R.</b> // NEURAL CORE</span><span id="cima-ora"></span><span id="cima-dati"></span></div>
-  <div class="bordo" id="colonna-dx"><div id="eventi"></div></div>
+  <header id="nastro" class="fui" aria-hidden="true">
+    <div class="id"><b>O.S.C.A.R.</b><span id="n-sessione"></span></div>
+    <div class="scala"><canvas id="n-tela"></canvas><span id="n-ora"></span></div>
+    <div class="data"><b id="n-data"></b><span id="n-prossimo"></span></div>
+  </header>
+
+  <section id="p-ingresso" class="pannello sx fui staffe" aria-hidden="true">
+    <header><span>INGRESSO AUDIO</span><span id="i-stato"></span></header>
+    <div class="riga"><b>RICONOSCITORE</b><span id="i-ear"></span></div>
+    <canvas id="i-onda" class="onda"></canvas>
+    <div class="riga"><b>LIVELLO</b><span id="i-db"></span></div>
+    <div class="metro"><i id="i-rms"></i><i id="i-picco" class="picco"></i></div>
+    <div class="scala-db"><span>−60</span><span>−48</span><span>−36</span><span>−24</span><span>−12</span><span>0 DBFS</span></div>
+    <div class="riga"><b id="i-cascata-b">SPETTRO</b><span id="i-cascata-t"></span></div>
+    <canvas id="i-cascata" class="cascata"></canvas>
+    <div class="riga"><b>SENZA NOME</b><span id="i-fin"></span></div>
+    <div class="barra acqua"><i id="i-fin-b"></i></div>
+    <div class="riga"><b>FRASI SENTITE</b><span id="i-conti"></span></div>
+  </section>
+
+  <section id="p-cervello" class="pannello dx fui staffe" aria-hidden="true">
+    <header><span>CERVELLO</span><span id="c-modello"></span></header>
+    <div class="grande"><span id="c-t"></span><span id="c-stato"></span></div>
+    <div class="riga"><b>CONTESTO</b><span id="c-contesto"></span></div>
+    <ol id="c-passi"></ol>
+    <div class="riga"><b>PRIMA PAROLA</b><span id="c-lat"></span></div>
+    <canvas id="c-lat-g" class="spark"></canvas>
+    <div class="riga"><b>VOCE</b><span id="c-voce"></span></div>
+    <div class="riga"><b>FRASE</b><span id="c-frase"></span></div>
+    <div class="barra"><i id="c-frase-b"></i></div>
+    <canvas id="c-onda" class="onda"></canvas>
+  </section>
+
+  <section id="p-sistema" class="pannello sx fui staffe" aria-hidden="true">
+    <header><span>SISTEMA</span><span id="s-fps"></span></header>
+    <canvas id="s-fps-g" class="spark"></canvas>
+    <div class="griglia">
+      <b>FOTOGRAMMA</b><span id="s-ms"></span>
+      <b>SERVER</b><span id="s-server"></span>
+      <b>GOOGLE</b><span id="s-browser"></span>
+      <b>BATTERIA</b><span id="s-batt"></span>
+      <b>MEMORIA HUD</b><span id="s-heap"></span>
+    </div>
+  </section>
+
+  <section id="p-registro" class="pannello dx fui staffe" aria-hidden="true">
+    <header><span>REGISTRO</span><span id="r-n"></span></header>
+    <div id="eventi"></div>
+  </section>
 
   <section id="ascolto" class="staffe">
-    <header><span>VOICE INPUT // IT-IT</span><span id="esito"></span></header>
+    <header><span>VOCE · IT-IT · SUL MAC</span><span id="esito"></span></header>
     <p id="frase"><span id="frase-fissa"></span><span id="frase-viva"></span><i id="cursore"></i></p>
     <div id="livello"><i></i></div>
   </section>
-
-
   <div id="screen" aria-hidden="true">
     <canvas class="nav-pagina"></canvas>
     <i class="nav-staffa"></i><i class="nav-staffa"></i><i class="nav-staffa"></i><i class="nav-staffa"></i>
