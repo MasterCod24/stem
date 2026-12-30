@@ -2,16 +2,43 @@
 // Dà le parole mentre arrivano e dice quando la frase è finita. Il testo definitivo di macOS da solo arriva circa 2,6 s dopo la
 // voce, e quello provvisorio perde l'ultima parola («apri l'HUD» → «apri», 30/12): a mezzo secondo di silenzio glielo si chiede.
 import AVFoundation
-import CoreAudio
 import Speech
 
-// Sempre il microfono del Mac (scelta di Tony, 30/12): quello delle cuffie va e viene, e a tratti manda zero assoluto. Un Mac che
-// non ce l'ha usa quello predefinito
-private func microfonoDelMac() -> AudioDeviceID? {
-  var nome = "BuiltInMicrophoneDevice" as CFString, id = AudioDeviceID(kAudioObjectUnknown), n = UInt32(MemoryLayout<AudioDeviceID>.size)
-  var via = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-  let esito = withUnsafeMutablePointer(to: &nome) { AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &via, UInt32(MemoryLayout<CFString>.size), $0, &n, &id) }
-  return esito == noErr && id != kAudioObjectUnknown ? id : nil
+// Sempre il microfono del Mac (scelta di Tony, 30/12), a pezzi da un decimo di secondo. Con AVAudioEngine le cuffie Bluetooth si
+// svegliavano anche fissando il microfono del Mac, cambiavano velocità e il motore ripartiva una volta al secondo (30/12): questa
+// sessione apre un microfono solo, per nome. Un Mac che non ce l'ha usa quello predefinito
+private final class Microfono: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
+  private let sessione = AVCaptureSession(), coda = DispatchQueue(label: "oscar.microfono"), onPezzo: (AVAudioPCMBuffer) -> Void
+  private let formato = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!, pezzo: AVAudioPCMBuffer
+  let delMac: Bool
+
+  init?(_ onPezzo: @escaping (AVAudioPCMBuffer) -> Void) {
+    let mac = AVCaptureDevice(uniqueID: "BuiltInMicrophoneDevice"), uscita = AVCaptureAudioDataOutput()
+    guard let chi = mac ?? AVCaptureDevice.default(for: .audio), let ingresso = try? AVCaptureDeviceInput(device: chi),
+      let p = AVAudioPCMBuffer(pcmFormat: formato, frameCapacity: 4800) else { return nil }
+    self.onPezzo = onPezzo; pezzo = p; delMac = mac != nil
+    super.init()
+    uscita.audioSettings = formato.settings
+    guard sessione.canAddInput(ingresso), sessione.canAddOutput(uscita) else { return nil }
+    sessione.addInput(ingresso); sessione.addOutput(uscita)
+    uscita.setSampleBufferDelegate(self, queue: coda)
+  }
+
+  func accendi() { coda.async { self.sessione.startRunning() } }
+  func spegni() { coda.async { self.sessione.stopRunning() } }
+
+  func captureOutput(_ o: AVCaptureOutput, didOutput b: CMSampleBuffer, from c: AVCaptureConnection) {
+    let n = AVAudioFrameCount(CMSampleBufferGetNumSamples(b))
+    guard n > 0, let t = AVAudioPCMBuffer(pcmFormat: formato, frameCapacity: n) else { return }
+    t.frameLength = n
+    guard CMSampleBufferCopyPCMDataIntoAudioBufferList(b, at: 0, frameCount: Int32(n), into: t.mutableAudioBufferList) == noErr,
+      let da = t.floatChannelData?[0], let a = pezzo.floatChannelData?[0] else { return }
+    for i in 0..<Int(n) {
+      a[Int(pezzo.frameLength)] = da[i]
+      pezzo.frameLength += 1
+      if pezzo.frameLength == pezzo.frameCapacity { onPezzo(pezzo); pezzo.frameLength = 0 }
+    }
+  }
 }
 
 // Dal microfono (o da un file, nelle prove) al formato del trascrittore. Vive sul filo dell'audio.
@@ -59,7 +86,7 @@ private final class Condotto: @unchecked Sendable {
   private(set) var stato = Stato.preparo { didSet { if stato != oldValue { onStato(stato) } } }
   private(set) var picco: Float = 0 // il più forte dall'ultima lettura, per il registro
 
-  private var motore: AVAudioEngine? // uno nuovo a ogni accensione: quello vecchio ricorda la velocità del microfono di prima
+  private var microfono: Microfono?
   private var analizzatore: SpeechAnalyzer?
   private var condotto: Condotto?
   private var lettore: Task<Void, Never>?
@@ -82,12 +109,6 @@ private final class Condotto: @unchecked Sendable {
     Task { await parti() }
     guardia?.invalidate()
     guardia = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.controlla() } }
-    if file == nil {
-      NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] n in
-        let chi = n.object as AnyObject?
-        MainActor.assumeIsolated { if let self, chi === self.motore { self.riparti(tra: 0.5) } } // cuffie, monitor, microfono cambiato
-      }
-    }
   }
 
   func spegni() {
@@ -99,8 +120,7 @@ private final class Condotto: @unchecked Sendable {
   func leggiPicco() -> Float { defer { picco = 0 }; return picco }
 
   private func smonta() {
-    motore?.inputNode.removeTap(onBus: 0)
-    motore?.stop(); motore = nil
+    microfono?.spegni(); microfono = nil
     condotto?.uscita.finish(); condotto = nil
     lettore?.cancel(); lettore = nil
     let a = analizzatore; analizzatore = nil
@@ -113,10 +133,10 @@ private final class Condotto: @unchecked Sendable {
     riprova = Task { try? await Task.sleep(for: .seconds(s)); if !Task.isCancelled { await parti() } }
   }
 
-  // Senza blocchi da 4 s il motore si è fermato (il Mac si è svegliato, il microfono è sparito); 30 s di zero assoluto: muto
+  // Senza blocchi da 4 s il microfono si è fermato (il Mac si è svegliato, il microfono è sparito); 30 s di zero assoluto: muto
   private func controlla() {
     guard file == nil, analizzatore != nil else { return }
-    if -ultimoBlocco.timeIntervalSinceNow > 4 { riparti(tra: 0); return }
+    if -ultimoBlocco.timeIntervalSinceNow > 4 { stato = .guasto; riparti(tra: 0); return }
     if -ultimoSuono.timeIntervalSinceNow > 30 { stato = .muto } else if stato == .muto { stato = .acceso }
   }
 
@@ -162,16 +182,9 @@ private final class Condotto: @unchecked Sendable {
       }
       ultimoBlocco = Date(); ultimoSuono = Date()
       if let file { suona(file, in: c) } else {
-        let m = AVAudioEngine(), mac = microfonoDelMac()
-        motore = m
-        if let mac { try m.inputNode.auAudioUnit.setDeviceID(mac) }
-        // Se la velocità che il motore ricorda non è quella del microfono, installTap lancia un'eccezione, macOS la inghiotte e
-        // l'icona cade al primo timer (14 volte il 30/12, con le cuffie Bluetooth: 48.000 → 24.000)
-        let f = m.inputNode.outputFormat(forBus: 0)
-        guard f.sampleRate > 0, f.channelCount > 0, f.sampleRate == m.inputNode.inputFormat(forBus: 0).sampleRate else { stato = .guasto; riparti(tra: 1); return }
-        m.inputNode.installTap(onBus: 0, bufferSize: AVAudioFrameCount(f.sampleRate / 10), format: f) { b, _ in c.ricevi(b) }
-        m.prepare(); try m.start()
-        FileHandle.standardError.write(Data("[icona] ascolto dal microfono \(mac == nil ? "predefinito" : "del Mac")\n".utf8))
+        guard let m = Microfono({ c.ricevi($0) }) else { stato = .guasto; riparti(tra: 5); return }
+        microfono = m; m.accendi()
+        FileHandle.standardError.write(Data("[icona] ascolto dal microfono \(m.delMac ? "del Mac" : "predefinito")\n".utf8))
       }
       stato = .acceso
     } catch {
