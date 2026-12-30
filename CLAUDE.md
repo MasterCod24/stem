@@ -15,11 +15,11 @@ O.S.C.A.R. è l'assistente di Tony sul Mac, stile JARVIS. È sempre in ascolto e
 4. **Cosa resta aperto:** la sezione qui sotto.
 
 ## Aperto (al 30/12/2026)
-- **Mini icona al posto dell'HUD: richiesta di Tony del 30/12, costruita e provata senza il suo microfono, mai usata da lui.** Tony, con una foto di Skydive (ChatGPT): «una mini icona sullo schermo principale e ogni risposta sovrascrive il tutto… così eliminiamo ElevenLabs, il filtro dell'eco e le interruzioni a voce». Con l'icona O.S.C.A.R. non parla: scrive. Com'è fatta: `mac/icona/` in **Come è fatto**.
+- **Mini icona al posto dell'HUD: richiesta di Tony del 30/12, costruita; l'orecchio ha passato la sua prova, la settimana d'uso è in corso fino al 6/1/2027.** Tony, con una foto di Skydive (ChatGPT): «una mini icona sullo schermo principale e ogni risposta sovrascrive il tutto… così eliminiamo ElevenLabs, il filtro dell'eco e le interruzioni a voce». Con l'icona O.S.C.A.R. non parla: scrive. Com'è fatta: `mac/icona/` in **Come è fatto**.
   - **L'HUD non è cancellato:** si apre con «Oscar, apri l'HUD» o dal menu dell'icona (tasto destro), e chiudendolo torna l'icona. Una faccia per volta, decisa dal server: mai due orecchie accese. Voce, eco e interruzioni vivono ancora lì dentro.
   - **Le due prove che decidono, col criterio scritto prima:**
-    1. *l'orecchio:* Tony dice «Oscar, prova» 20 volte dal suo posto; l'icona conta («Sentito N volte.»). Sotto 18 ci si ferma e si guarda il microfono;
-    2. *una settimana d'uso:* `grep -c 'domanda icona' runtime/facce.log` e `grep -c "apro l'HUD" runtime/facce.log`. Se apre l'HUD più di 1 volta ogni 5 domande l'HUD resta; se non lo apre mai si cancellano HUD, ElevenLabs, filtro dell'eco e interruzioni.
+    1. *l'orecchio:* Tony dice «Oscar, prova» 20 volte dal suo posto; l'icona conta («Sentito N volte.»). Sotto 18 ci si ferma e si guarda il microfono. **Passata il 30/12 alle 01:00: 21 chiamate contate, 1 persa** (registro: «car» al posto di «Oscar», distanza 2, non era una frase in finestra). Una sera, un posto, stanza com'era: non dice niente della TV accesa;
+    2. *una settimana d'uso, dal 30/12/2026 al 6/1/2027:* `grep -c 'domanda icona' runtime/facce.log` e `grep -c "apro l'HUD" runtime/facce.log`. Se apre l'HUD più di 1 volta ogni 5 domande l'HUD resta; se non lo apre mai si cancellano HUD, ElevenLabs, filtro dell'eco e interruzioni.
   - **Previsto e misurato** (30/12, MacBook Air M2 a batteria):
     - dalla fine della voce alla prima lettera 1,9 s: **1,5 s di mediana, 1,4–2,7** (6 domande, voce del Mac da file, orecchio, server e cervello veri);
     - orecchio meno del 10% di un core: 5–7%; il disegno a riposo meno del 3%: 0,3%;
@@ -35,7 +35,8 @@ O.S.C.A.R. è l'assistente di Tony sul Mac, stile JARVIS. È sempre in ascolto e
     - niente schede, animazioni, report e vista meteo: con l'icona vogliono l'HUD. Le mani sugli ologrammi pure; senza HUD resta il mouse di Blender.
   - **Prove:** `prove/icona.mjs` 32 su 32, `prove/icona-orecchio.mjs` 12 su 12 dopo aver scritto «Lud» come atteso (10 su 12 con «HUD»), `prove/facce.mjs` 20 su 20, `prove/icona-cervello.mjs` 7 su 7 al primo giro; `prove/conversazione-cervello.mjs` 6 su 6 con la persona nuova. Passano anche `ologramma-server` 136, `schede` 33, `voce` 14, `meteo` 37, `cervello-interruzioni` 6, `agenda-consegna` 6 e `avvio-app`. L'HUD (`public/`) non è cambiato e le sue prove non sono state rifatte.
   - **`prove/cervello-inattivo.mjs` balla:** fallisce 1 volta su 12 anche sul codice di prima (pezzi ogni 70 ms contro una soglia di 100).
-  - **Mai provati:** la voce e il microfono di Tony; il permesso del microfono, che va dato a O.S.C.A.R.app; il secondo monitor; un'app a schermo intero sotto l'icona; le cuffie; la TV vera; il consumo della batteria.
+  - **Primo uso vero** (30/12, 00:59): una domanda, prima lettera a 2,7 s, la prima dopo l'avvio. Più lenta della mediana della prova (1,5): se restano così anche le successive, si guarda `grep 'prima lettera' runtime/ascolto.log`.
+  - **Mai provati:** il secondo monitor; un'app a schermo intero sotto l'icona; le cuffie; la TV vera; il consumo della batteria.
 - **HUD FUI rifatto da zero attorno al nucleo: richiesta di Tony del 30/11, costruito e provato headless, nell'app dal 30/12 su richiesta di Tony, mai visto da lui.** Tony: «rifai una HUD da zero usando la stessa palette, con dettagli veramente utili», in stile FUI (densità, geometrie radiali, proiezioni semitrasparenti). La densità c'è, ma ogni cifra e ogni linea che si muove viene da una misura o da un conto, come dal 27/11: niente codici inventati. Com'è fatto: `fui.js` in **Come è fatto**.
   - **Cosa c'è:**
     - in alto il nastro del tempo, come la scala della prua di un caccia: ±90 minuti, l'ora esatta nel riquadro, i promemoria delle prossime 12 ore come triangoli, il prossimo scritto a destra con la settimana;
