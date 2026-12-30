@@ -15,6 +15,11 @@ O.S.C.A.R. è l'assistente di Tony sul Mac, stile JARVIS. È sempre in ascolto e
 4. **Cosa resta aperto:** la sezione qui sotto.
 
 ## Aperto (al 30/12/2026)
+- **L'icona cadeva con le cuffie Bluetooth: trovato e corretto il 30/12, mai provato con le cuffie vere.** Dalla sera del primo uso l'icona è caduta 13 volte (12 fra le 02:03 e le 02:28), riaccendendosi da sola: ogni volta fino a 5 s di icona sorda, poi il riavvio.
+  - **La causa:** quando le cuffie prendono o lasciano il microfono, la velocità passa da 48.000 a 24.000 campioni al secondo. `Orecchio` riusava lo stesso `AVAudioEngine`, che ricordava quella di prima: `installTap` lanciava un'eccezione («Format mismatch: input hw 24000, client 48000»), macOS la inghiottiva e il timer dopo moriva altrove.
+  - **Il rimedio:** un motore nuovo a ogni accensione, e se le velocità non combaciano si riprova dopo 1 s invece di chiamare `installTap`. In più `NSApplicationCrashOnExceptions`: un'eccezione chiude l'icona subito, col suo nome nel verbale.
+  - **Provato:** il meccanismo riprodotto in un programmino senza microfono; `icona-orecchio` 12 su 12 e `icona` 60 su 60 col codice nuovo. Le prove non aprono il microfono, quindi il cambio vero delle cuffie si vede solo nell'uso: `grep -c 'icona\] caduta' runtime/server.log` era a 13 e non deve più salire.
+  - **Da decidere con Tony:** quale microfono. Oggi l'icona usa quello predefinito di macOS, quindi le cuffie quando ci sono. Fra le 02:20 e le 02:28 le cuffie lo hanno preso e lasciato di continuo, a tratti con zero assoluto («muto»): in quei momenti non sente. Usare sempre quello del Mac toglierebbe il problema, ma da lontano sentirebbe meno.
 - **La Tessera, la grafica nuova della mini icona: richiesta di Tony del 30/12, scelta da lui fra tre varianti animate, costruita e provata, mai usata da lui.** Tony: «stile minimalista e moderno, movimenti guidati dalla fisica, transizioni sotto i 300 ms, senza scatti; piccolo e leggibile a colpo d'occhio; il logo e la palette restano». Ha scelto la C. Le tre varianti sono in `runtime/riquadro/varianti.html` della worktree.
   - **Com'è:** il puntino non si sposta mai. Sotto esce un corpo solo: una pillola mentre ascolta e lavora, una tessera sempre di 232 × 144 punti per la risposta. Un numero con la sua unità o un orario all'inizio della risposta va in grande, la fonte nel piede, il testo lungo a pagine con un clic.
   - **Il lavoro:** l'anello conta i secondi (un giro al minuto) e il puntino dà un colpetto a ogni segno di vita vero del cervello (evento `vivo`, al massimo uno al secondo). Fermo a lungo vuol dire cervello fermo.
@@ -681,6 +686,8 @@ Restano decisioni di Tony, non lavoro sul codice:
   - Un colore nuovo con un significato va scritto qui.
 
 ## Lezioni da non ripetere
+- **Un'eccezione ObjC dentro un Task Swift uccide il programma dopo, e altrove** (30/12). AppKit la inghiotte, ma il filo principale resta segnato, e il primo `MainActor.assumeIsolated` di un timer cade con un SIGSEGV che non c'entra niente. Nel verbale di `~/Library/Logs/DiagnosticReports` la spia è un filo «HIE: … SWALLOWED_AT_LEAST_ONE_EXCEPTION» con l'ora; il testo dell'eccezione lo dà `/usr/bin/log show` a quell'ora (in zsh `log` da solo è un altro comando).
+- **Dopo una consegna si guarda se il programma cade.** L'icona era caduta già 4 minuti dopo il primo uso, e l'orecchio era stato dato per buono: si riaccende da sola, quindi nessuno se n'era accorto. Dopo ogni lavoro sull'icona: `grep 'icona\] caduta' runtime/server.log`.
 - **Registri e crediti prima del codice.** La voce che saltava tra ElevenLabs e il Mac dipendeva dai crediti finiti: le frasi corte passavano, quelle lunghe no.
 - **Nome vocale.** Il filtro accetta «Oscar» e la sigla puntata. Le varianti del riconoscitore si verificano con la prova HUD prima di aggiungere alias.
 - **Un Chrome dimenticato continua ad ascoltare.** Un HUD di prova lasciato aperto ascolta e scrive nel registro, quindi chiudi sempre i Chrome di prova.

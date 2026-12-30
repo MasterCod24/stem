@@ -31,6 +31,7 @@ if argomenti.contains("--filtro") { // le prove: una frase per riga, e cosa ne p
   }
 
   func applicationDidFinishLaunching(_ n: Notification) {
+    UserDefaults.standard.register(defaults: ["NSApplicationCrashOnExceptions": true]) // inghiottita, lascia l'icona sorda e poi la fa cadere altrove
     pannello.isOpaque = false; pannello.backgroundColor = .clear; pannello.hasShadow = false
     pannello.level = .statusBar; pannello.hidesOnDeactivate = false; pannello.isMovable = false; pannello.becomesKeyOnlyIfNeeded = true
     pannello.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]

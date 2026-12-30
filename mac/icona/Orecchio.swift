@@ -49,7 +49,7 @@ private final class Condotto: @unchecked Sendable {
   private(set) var stato = Stato.preparo { didSet { if stato != oldValue { onStato(stato) } } }
   private(set) var picco: Float = 0 // il più forte dall'ultima lettura, per il registro
 
-  private let motore = AVAudioEngine()
+  private var motore: AVAudioEngine? // uno nuovo a ogni accensione: quello vecchio ricorda la velocità del microfono di prima
   private var analizzatore: SpeechAnalyzer?
   private var condotto: Condotto?
   private var lettore: Task<Void, Never>?
@@ -73,8 +73,9 @@ private final class Condotto: @unchecked Sendable {
     guardia?.invalidate()
     guardia = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.controlla() } }
     if file == nil {
-      NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: motore, queue: .main) { [weak self] _ in
-        MainActor.assumeIsolated { self?.riparti(tra: 0.5) } // cuffie, monitor, microfono cambiato
+      NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] n in
+        let chi = n.object as AnyObject?
+        MainActor.assumeIsolated { if let self, chi === self.motore { self.riparti(tra: 0.5) } } // cuffie, monitor, microfono cambiato
       }
     }
   }
@@ -88,8 +89,8 @@ private final class Condotto: @unchecked Sendable {
   func leggiPicco() -> Float { defer { picco = 0 }; return picco }
 
   private func smonta() {
-    motore.inputNode.removeTap(onBus: 0)
-    motore.stop()
+    motore?.inputNode.removeTap(onBus: 0)
+    motore?.stop(); motore = nil
     condotto?.uscita.finish(); condotto = nil
     lettore?.cancel(); lettore = nil
     let a = analizzatore; analizzatore = nil
@@ -151,10 +152,13 @@ private final class Condotto: @unchecked Sendable {
       }
       ultimoBlocco = Date(); ultimoSuono = Date()
       if let file { suona(file, in: c) } else {
-        let f = motore.inputNode.outputFormat(forBus: 0)
-        guard f.sampleRate > 0, f.channelCount > 0 else { stato = .guasto; riparti(tra: 5); return }
-        motore.inputNode.installTap(onBus: 0, bufferSize: AVAudioFrameCount(f.sampleRate / 10), format: f) { b, _ in c.ricevi(b) }
-        motore.prepare(); try motore.start()
+        // Se le velocità non combaciano installTap lancia un'eccezione, macOS la inghiotte e l'icona cade al primo timer: 13 volte
+        // il 30/12, con le cuffie Bluetooth che andavano e venivano (48.000 → 24.000)
+        let m = AVAudioEngine(), f = m.inputNode.outputFormat(forBus: 0)
+        motore = m
+        guard f.sampleRate > 0, f.channelCount > 0, f.sampleRate == m.inputNode.inputFormat(forBus: 0).sampleRate else { stato = .guasto; riparti(tra: 1); return }
+        m.inputNode.installTap(onBus: 0, bufferSize: AVAudioFrameCount(f.sampleRate / 10), format: f) { b, _ in c.ricevi(b) }
+        m.prepare(); try m.start()
       }
       stato = .acceso
     } catch {
