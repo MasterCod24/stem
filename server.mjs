@@ -39,11 +39,11 @@ const salti = creaSalti(path.join(STATO, 'salti'));
 salti.pulisci();
 const PORT = Number(env.OSCAR_PORT || 4321);
 const PW_PORT = Number(env.OSCAR_BROWSER_PORT || 8931);
-// Opus 5.6, scelta di Tony del 29/12 (dal 27/11 era Opus 5.5). Due effort, chiesti da Tony il 12/11: low per la voce,
+// Sonnet 5.6, scelta di Tony del 30/12 (il 29/12 era Opus 5.6). Due effort, chiesti da Tony il 12/11: low per la voce,
 // high per i compiti che il cervello annuncia con [[pensa]]: ologrammi, ricerche a più passaggi, report, sforzi.
-// A low la prima parola arriva in 1,0–1,1 s di mediana, 1,5–1,6 con Opus 5.5 (prove/latenza.mjs, 29/12; il resto nel CLAUDE.md).
+// A low la prima parola arriva in 0,8–0,9 s di mediana, 1,0–1,3 con Opus 5.6 (prove/latenza.mjs, 30/12; il resto nel CLAUDE.md).
 // L'effort va scelto qui: se no il cervello eredita quello di Claude Code di Tony (per programmare).
-const MODEL = env.OSCAR_MODEL || 'claude-opus-5-6';
+const MODEL = env.OSCAR_MODEL || 'claude-sonnet-5-6';
 const EFFORT = env.OSCAR_EFFORT || 'low';
 const EFFORT_PENSA = env.OSCAR_EFFORT_PENSA || 'high';
 const effortDi = (e) => (e === 'default' ? undefined : e);
