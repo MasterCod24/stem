@@ -2,7 +2,17 @@
 // Dà le parole mentre arrivano e dice quando la frase è finita. Il testo definitivo di macOS da solo arriva circa 2,6 s dopo la
 // voce, e quello provvisorio perde l'ultima parola («apri l'HUD» → «apri», 30/12): a mezzo secondo di silenzio glielo si chiede.
 import AVFoundation
+import CoreAudio
 import Speech
+
+// Sempre il microfono del Mac (scelta di Tony, 30/12): quello delle cuffie va e viene, e a tratti manda zero assoluto. Un Mac che
+// non ce l'ha usa quello predefinito
+private func microfonoDelMac() -> AudioDeviceID? {
+  var nome = "BuiltInMicrophoneDevice" as CFString, id = AudioDeviceID(kAudioObjectUnknown), n = UInt32(MemoryLayout<AudioDeviceID>.size)
+  var via = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+  let esito = withUnsafeMutablePointer(to: &nome) { AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &via, UInt32(MemoryLayout<CFString>.size), $0, &n, &id) }
+  return esito == noErr && id != kAudioObjectUnknown ? id : nil
+}
 
 // Dal microfono (o da un file, nelle prove) al formato del trascrittore. Vive sul filo dell'audio.
 private final class Condotto: @unchecked Sendable {
@@ -152,13 +162,16 @@ private final class Condotto: @unchecked Sendable {
       }
       ultimoBlocco = Date(); ultimoSuono = Date()
       if let file { suona(file, in: c) } else {
-        // Se le velocità non combaciano installTap lancia un'eccezione, macOS la inghiotte e l'icona cade al primo timer: 13 volte
-        // il 30/12, con le cuffie Bluetooth che andavano e venivano (48.000 → 24.000)
-        let m = AVAudioEngine(), f = m.inputNode.outputFormat(forBus: 0)
+        let m = AVAudioEngine(), mac = microfonoDelMac()
         motore = m
+        if let mac { try m.inputNode.auAudioUnit.setDeviceID(mac) }
+        // Se la velocità che il motore ricorda non è quella del microfono, installTap lancia un'eccezione, macOS la inghiotte e
+        // l'icona cade al primo timer (14 volte il 30/12, con le cuffie Bluetooth: 48.000 → 24.000)
+        let f = m.inputNode.outputFormat(forBus: 0)
         guard f.sampleRate > 0, f.channelCount > 0, f.sampleRate == m.inputNode.inputFormat(forBus: 0).sampleRate else { stato = .guasto; riparti(tra: 1); return }
         m.inputNode.installTap(onBus: 0, bufferSize: AVAudioFrameCount(f.sampleRate / 10), format: f) { b, _ in c.ricevi(b) }
         m.prepare(); try m.start()
+        FileHandle.standardError.write(Data("[icona] ascolto dal microfono \(mac == nil ? "predefinito" : "del Mac")\n".utf8))
       }
       stato = .acceso
     } catch {

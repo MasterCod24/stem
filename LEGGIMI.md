@@ -12,7 +12,7 @@ Per l’agenda serve Node.js con il modulo integrato `node:sqlite`.
 - **Da Terminale:** `./avvia.command`. Ctrl-C o chiudere la finestra spegne tutto.
 
 ## La mini icona
-- **Puntino ciano:** ti ascolta. Non si sposta mai. **Pillola:** sotto il puntino, scrive quello che dici, poi cosa sta facendo («Controllo il prezzo»).
+- **Puntino ciano:** ti ascolta, sempre dal microfono del Mac, anche quando hai le cuffie. Non si sposta mai. **Pillola:** sotto il puntino, scrive quello che dici, poi cosa sta facendo («Controllo il prezzo»).
 - **Tessera:** la risposta, sempre grande uguale. Un prezzo o un orario è scritto in grande, la fonte sta in basso. Se il testo è lungo va a pagine («2 di 4»): un clic per la prossima.
 - **Mentre lavora** l'anello attorno al puntino conta i secondi, un giro al minuto, e il puntino dà un colpetto ogni volta che il cervello dà segno di vita. Se resta fermo a lungo, è fermo anche il cervello.
 - **Che tempo fa?** La tessera mostra gradi, cielo e prossime ore, e nel titolo la risposta alla tua domanda («Sì, dalle 11»). «E domani?» mostra domani. In arancione solo gli avvisi: raffiche, temporali, nebbia, ghiaccio.
