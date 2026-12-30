@@ -14,6 +14,7 @@ Per l’agenda serve Node.js con il modulo integrato `node:sqlite`.
 ## La mini icona
 - **Puntino ciano:** ti ascolta. **Pillola:** mentre lo chiami scrive quello che dici, poi cosa sta facendo («Cerco in rete»). **Riquadro:** la risposta, che prende il posto di quella prima.
 - **Verde acqua, «Parla pure»:** puoi continuare senza dire il nome.
+- **Mentre lavora puoi parlargli:** «anzi no, dei Musei Vaticani», «di pesce, sotto i 40 euro», «intanto dimmi che ore sono». Tiene quello che ha già fatto e cambia rotta. Finché i puntini sono verde acqua il nome non serve; dopo, comincia con «Oscar». Se sta facendo un'azione sul Mac, prima la finisce.
 - **Arancione:** qualcosa non va, e c'è scritto cosa.
 - La risposta si chiude da sola quando hai avuto il tempo di leggerla. Col mouse sopra resta; un clic sul puntino la riapre.
 - **Fermarlo:** «Oscar, fermati», o il quadratino nella pillola.

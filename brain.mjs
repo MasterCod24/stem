@@ -1,8 +1,10 @@
 // Il cervello di O.S.C.A.R.: un solo processo Claude Code sempre acceso (stream-json in ingresso e in uscita).
 // Niente avvio a ogni domanda: dalla seconda in poi il primo testo arriva in circa un secondo invece di tre.
-// Una domanda nuova interrompe quella in corso (control_request interrupt) senza uccidere il processo.
+// Una domanda nuova interrompe quella in corso (control_request interrupt) senza uccidere il processo; una correzione invece
+// entra nel lavoro in corso (correggi).
 import { indirizzi } from './schede.mjs';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -16,6 +18,8 @@ import path from 'node:path';
 const TAG = /\[\[?\s*([a-zà-ù]+)\s*(?::\s*([^\]]*?))?\s*\]\]?/gi;
 // Il segnaposto di una scheda nel parlato: un carattere che nessuno scrive. Una frase finisce anche se dopo il punto c'è lui.
 const SCHEDA = '\u0007';
+// Strumenti che leggono e basta: troncarli non lascia niente a metà
+const LEGGE = new Set(['WebSearch', 'WebFetch', 'Read', 'Glob', 'Grep']);
 const FRASE_PRIMA = /^([\s\S]{2,}?[.!?…])((?:\s|\u0007)+)/, FRASE_DOPO = /^([\s\S]{8,}?[.!?…])((?:\s|\u0007)+)/;
 
 // Dopo un riavvio di O.S.C.A.R. riprendo la conversazione di prima, se l'ultima risposta è di meno di 2 ore fa:
@@ -53,7 +57,7 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
     const extra = resume && sessionId ? ['--resume', sessionId] : [];
     if (extra.length) onLog('[cervello] riprendo la conversazione di prima');
     const c = spawn('claude', ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-      '--include-partial-messages', ...extra, ...args], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+      '--include-partial-messages', '--replay-user-messages', ...extra, ...args], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
     child = c;
     resume = true;
     buf = ''; stderr = '';
@@ -91,7 +95,8 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
       if (!line.trim()) continue;
       let o; try { o = JSON.parse(line); } catch { continue; }
       if (o.session_id) sessionId = o.session_id;
-      if (!turn || (turn.interrupted && o.type !== 'result')) continue;
+      if (!turn || ((turn.interrupted || turn.daMandare) && o.type !== 'result')) continue;
+      if (o.isReplay && turn.coda.delete(o.uuid)) turn.emit({ t: 'corretta' }); // la correzione è entrata: da qui il cervello ne tiene conto
       // keep_alive e conferme dei comandi di controllo provano solo che il processo è vivo.
       // Gli strumenti possono tacere a lungo (anche compilazione Swift + azione sul Mac).
       const tipo = o.event?.type;
@@ -101,12 +106,12 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
       if (u) contesto = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
       const progresso = o.type === 'stream_event' && (tipo?.startsWith('content_block_') || tipo?.startsWith('message_'));
       if (progresso || o.type === 'assistant' || o.type === 'user') {
-        if (tipo === 'message_start') turn.strumenti.clear(); // nuovo messaggio del modello dopo i risultati
+        if (tipo === 'message_start') { turn.strumenti.clear(); turn.inMano.clear(); turn.scrive = false; } // nuovo messaggio del modello dopo i risultati
         const blocchi = o.message?.content;
         for (const blocco of (Array.isArray(blocchi) ? blocchi : [o.event?.content_block])) {
           if (blocco?.type === 'tool_use') turn.strumenti.add(blocco.id);
           if (blocco?.type === 'tool_result') {
-            turn.strumenti.delete(blocco.tool_use_id);
+            turn.strumenti.delete(blocco.tool_use_id); turn.inMano.delete(blocco.tool_use_id);
             // gli indirizzi letti (risultati di WebSearch e WebFetch): il server tiene la fonte di una scheda solo se è fra questi
             const lette = indirizzi(JSON.stringify(blocco.content ?? ''));
             if (lette.length) turn.emit({ t: 'fonti', indirizzi: lette });
@@ -119,9 +124,12 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
         if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') { turn.text += e.delta.text; speakable(false); }
         if (e.type === 'content_block_stop') { speakable(true); turn.text += '\n\n'; } // «Guardo subito.» e il risultato dopo la ricerca: due paragrafi, non una parola sola
       } else if (o.type === 'assistant') {
-        for (const c of o.message?.content || []) if (c.type === 'tool_use') toolEvent(c);
+        for (const c of o.message?.content || []) if (c.type === 'tool_use') { turn.inMano.set(c.id, c.name); toolEvent(c); }
       } else if (o.type === 'result') {
-        endTurn(o.is_error && !turn.interrupted ? { error: 'Ho perso il filo.' } : {});
+        if (turn.interrupted) endTurn();
+        else if (turn.daMandare) riparti();
+        else if (turn.coda.size) sorveglia(); // arrivata a risposta già finita: Claude Code la apre da solo come turno nuovo
+        else endTurn(o.is_error && !turn.interrupted ? { error: 'Ho perso il filo.' } : {});
       }
     }
   }
@@ -138,7 +146,7 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
     T.used += text.length;
     text = text.replace(TAG, (_, name, arg) => {
       const n = name.toLowerCase();
-      if (n === 'ignora' && !T.spoke) { T.ignored = true; T.emit({ t: 'ignore' }); }
+      if (n === 'ignora' && !T.spoke && !T.corretto) { T.ignored = true; T.emit({ t: 'ignore' }); }
       else if (n === 'mostra') T.emit({ t: 'show' });
       else if (n === 'pensa') T.emit({ t: 'pensa' });
       else if (n === 'hud' || n === 'icona') T.emit({ t: 'hud', apri: n === 'hud' });
@@ -151,6 +159,7 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
     }).replace(/[*_#`>\[\]]/g, '');
     if (T.ignored) return;
     const scritto = text.replaceAll(SCHEDA, '');
+    if (scritto.trim()) T.scrive = true;
     if (scritto) T.emit({ t: 'testo', s: scritto }); // per l'icona: il testo mentre nasce, mezzo secondo prima della prima frase intera
     T.speech += text;
     // La prima frase parte anche se è cortissima ("Certo!"), così la voce comincia subito;
@@ -225,7 +234,8 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
       send({ type: 'control_request', request_id: `effort-${Date.now()}`, request: { subtype: 'apply_flag_settings', settings: { effortLevel: w.effort } } });
       effortOra = w.effort;
     }
-    turn = { emit: w.onEvent, resolve: w.resolve, text: '', used: 0, speech: '', spoke: false, ignored: false, interrupted: false, browserActions: 0, strumenti: new Set(), schede: [] };
+    turn = { emit: w.onEvent, resolve: w.resolve, text: '', used: 0, speech: '', spoke: false, ignored: false, interrupted: false, browserActions: 0, strumenti: new Set(), schede: [],
+      inMano: new Map(), scrive: false, coda: new Set(), daMandare: '', corretto: false }; // inMano: strumenti in esecuzione; strumenti conta anche quelli che sta ancora scrivendo
     sorveglia();
     send({ type: 'user', message: { role: 'user', content: w.text } });
   }
@@ -257,11 +267,46 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
     });
   }
 
+  // Tony gli parla mentre lavora (richiesta del 30/12). Un'azione in mano (un clic, un file, Blender) non si tronca: la correzione
+  // si accoda, e Claude Code la legge appena l'azione finisce. Se invece pensa, scrive o cerca, aspettare è tempo buttato (una
+  // ricerca che non serve più teneva la correzione ferma 5–12 s): il turno si ferma, in 0,1 s, e riparte dalla correzione con in
+  // mente tutto quello che ha già fatto. subito = false (una frase senza nome, forse la TV) non tronca né ricerche né una risposta
+  // che si sta scrivendo. Falso se non c'è un lavoro da correggere.
+  function correggi(text, { subito = true } = {}) {
+    const T = turn;
+    if (!T || T.interrupted || T.ignored) return false;
+    T.corretto = true;
+    if (T.daMandare) T.daMandare += `\n${text}`;
+    else if ([...T.inMano.values()].some((n) => !LEGGE.has(n)) || (!subito && (T.inMano.size || T.scrive))) accoda(text);
+    else { T.daMandare = text; ferma(T); }
+    return true;
+  }
+  function accoda(text) {
+    const uuid = randomUUID();
+    turn.coda.add(uuid);
+    send({ type: 'user', message: { role: 'user', content: text }, uuid });
+  }
+  function riparti() {
+    const T = turn;
+    clearTimeout(T.stopTimer);
+    T.used = T.text.length; T.speech = ''; T.schede = []; T.strumenti.clear(); T.inMano.clear(); T.scrive = false; // la frase a metà non serve più
+    const text = T.daMandare;
+    T.daMandare = '';
+    accoda(text);
+    sorveglia();
+  }
+
   function interrupt() {
     if (!turn || turn.interrupted) return;
     turn.interrupted = true;
+    // Una correzione ancora in coda ripartirebbe da sola dopo lo stop, come un turno che nessuno ha chiesto (provato il 30/12)
+    for (const uuid of turn.coda) send({ type: 'control_request', request_id: `via-${uuid}`, request: { subtype: 'cancel_async_message', message_uuid: uuid } });
+    if (turn.daMandare) { turn.daMandare = ''; return; } // si sta già fermando
+    ferma(turn);
+  }
+
+  function ferma(T) {
     send({ type: 'control_request', request_id: `stop-${Date.now()}`, request: { subtype: 'interrupt' } });
-    const T = turn;
     clearTimeout(T.avviso); clearTimeout(T.scadenza);
     const c = child;
     T.stopTimer = setTimeout(() => {
@@ -287,5 +332,5 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
   function notify(ev) { turn?.emit(ev); } // eventi esterni (es. il sito cambiato) verso la domanda in corso
 
   start(); // acceso subito: la prima domanda non aspetta l'avvio
-  return { ask, stop, kill, notify, get busy() { return Boolean(turn); }, get info() { return { effort: effortOra, contesto }; } };
+  return { ask, correggi, stop, kill, notify, get busy() { return Boolean(turn); }, get info() { return { effort: effortOra, contesto }; } };
 }

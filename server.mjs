@@ -51,6 +51,9 @@ const effortDi = (e) => (e === 'default' ? undefined : e);
 const SENTITO = { nome: 'col nome', conversazione: 'senza nome, cominciata nei 15 secondi dopo che hai finito di parlare',
   interruzione: 'mentre parlavi: ti ha parlato sopra e ti sei fermato',
   lettura: 'senza nome, mentre leggeva la tua risposta o nei 15 secondi dopo' };
+// Una frase di Tony arrivata a lavoro in corso (/api/correggi): il cervello la riceve senza perdere quello che ha già fatto
+const IN_CORSA = { nome: 'col nome', lavoro: 'senza nome' };
+let lavoro = null; // la domanda di Tony a cui O.S.C.A.R. sta lavorando: mai un promemoria né il giro della memoria
 // Le frasi dell'ultima risposta che ha detto qualcosa, nell'ordine in cui sono andate all'HUD: con un'interruzione l'HUD manda
 // il numero di quella che stava suonando, e il cervello sa fin dove Tony l'ha sentito. Dall'HUD arriva solo il numero, mai il
 // testo. Una risposta ancora muta non la sostituisce: Tony può continuare la sua interruzione prima che O.S.C.A.R. risponda.
@@ -781,7 +784,8 @@ async function gestisci(req, res) {
         clearInterval(rinnovo);
       }
     } else {
-      await rispondi(text, onEvent);
+      const mio = lavoro = {};
+      try { await rispondi(text, onEvent); } finally { if (lavoro === mio) lavoro = null; }
     }
     finished = true; close();
     return;
@@ -796,6 +800,16 @@ async function gestisci(req, res) {
     if (!['icona', 'hud'].includes(body.quale)) return res.writeHead(400).end();
     apriFaccia(body.quale);
     return res.writeHead(204).end();
+  }
+
+  // Tony parla mentre O.S.C.A.R. lavora: la correzione entra nella risposta in corso, che continua sul flusso di /api/ask. 409: non
+  // c'è niente da correggere (ha appena finito), e l'icona la manda come una domanda
+  if (req.method === 'POST' && p === '/api/correggi') {
+    const t = String(body.text || '').trim(), come = Object.hasOwn(IN_CORSA, body.why) && IN_CORSA[body.why];
+    if (!t || !come) return res.writeHead(400).end();
+    const presa = Boolean(lavoro) && brain.correggi(`[adesso: ${adesso()}]\n[in corsa: ${come}]\n${t}`, { subito: body.why === 'nome' });
+    if (presa) annota('correzione');
+    return res.writeHead(presa ? 204 : 409).end();
   }
 
   if (req.method === 'POST' && p === '/api/stop') {

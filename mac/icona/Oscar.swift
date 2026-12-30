@@ -22,9 +22,10 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
   let orecchio: Orecchio
   var onNascondi: () -> Void = {}     // O.S.C.A.R. sta per guardare lo schermo o cliccare: l'icona si toglie di mezzo
   private var turno: Task<Void, Never>?, n = 0
-  private var ultima: (testo: String, perche: String, fineVoce: Date)?
   private var muta = true             // in questo turno non ha ancora scritto niente
-  private var primaLettera = Date.distantPast, finestraFino = Date.distantPast, chiamato = Date.distantPast
+  private var corretta = false        // il cervello ha letto una correzione: il testo che arriva prende il posto di quello di prima
+  private var fineCorrezione = Date() // quando Tony ha finito di dirla
+  private var finestraFino = Date.distantPast, chiamato = Date.distantPast
   private var chiusura: Task<Void, Never>?
   private var agendaInCorso = false, senzaServer = 0, prove = 0, ultimaProva = Date.distantPast
 
@@ -45,19 +46,14 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
   private func perLui(_ t: String, _ inizio: Date) -> (testo: String, perche: String)? {
     if let s = senzaNome(t) { return (s, "nome") }
     if inizio.timeIntervalSince(chiamato) < Self.FINESTRA { return (t, "nome") } // «Oscar…» e poi la domanda
-    if !lavora, inizio < finestraFino, inizio > primaLettera { return (t, "lettura") }
+    if inizio < finestraFino { return (t, lavora ? "lavoro" : "lettura") }
     return nil
-  }
-  // Tony si era solo fermato a pensare: riprende entro 6 s, mentre il cervello non ha ancora scritto niente
-  private func continuaFrase(_ inizio: Date) -> Bool {
-    guard lavora, muta, let u = ultima else { return false }
-    return inizio.timeIntervalSince(u.fineVoce) < 6
   }
 
   private var inizioFrase = Date.distantPast
   func sente(_ t: String) {
     if parziale.isEmpty { inizioFrase = Date().addingTimeInterval(-0.5) }
-    let mostra = perLui(t, inizioFrase) != nil || continuaFrase(inizioFrase)
+    let mostra = perLui(t, inizioFrase) != nil
     parziale = mostra ? t : ""
     if mostra { chiusura?.cancel() }
   }
@@ -67,9 +63,13 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
     let p = perLui(t, inizio)
     if soloStop(t), p != nil || lavora || visibile { registra(lavora ? "fermato a voce" : "chiuso a voce"); lavora ? ferma() : chiudi(); return }
     if let p, p.testo.isEmpty || p.testo == "?" { chiamato = Date(); apriFinestra(per: Self.FINESTRA); registra("chiamato: aspetto la domanda"); return }
-    if let p, parole(p.testo).count == 1, norm(p.testo).hasPrefix("prov") { contaProva(); return }
-    if let p { chiamato = .distantPast; registra("domanda (\(p.perche))"); chiedi(p.testo, perche: p.perche, fineVoce: fineVoce); return }
-    if continuaFrase(inizio), let u = ultima { registra("domanda (\(u.perche), continuata)"); chiedi("\(u.testo) \(t)", perche: u.perche, fineVoce: fineVoce); return }
+    if let p, !lavora, parole(p.testo).count == 1, norm(p.testo).hasPrefix("prov") { contaProva(); return }
+    if let p {
+      chiamato = .distantPast
+      registra("\(lavora ? "correzione" : "domanda") (\(p.perche))")
+      lavora ? correggi(p.testo, perche: p.perche, fineVoce: fineVoce) : chiedi(p.testo, perche: p.perche, fineVoce: fineVoce)
+      return
+    }
     registra("non per O.S.C.A.R.; \(indizio(t))")
     chiudiFra()
   }
@@ -85,14 +85,26 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
 
   // MARK: Domanda e risposta
 
+  // Tony gli parla mentre lavora (30/12): la frase entra nel lavoro in corso, che va avanti sullo stesso flusso. Se intanto ha
+  // finito (409) è una domanda come le altre
+  private func correggi(_ testo: String, perche: String, fineVoce: Date) {
+    attivita = "Ti ho sentito"; fineCorrezione = fineVoce
+    apriFinestra(per: Self.FINESTRA)
+    manda("api/correggi", ["text": testo, "why": perche]) { [weak self] codice in
+      guard let self, codice != 204 else { return }
+      self.chiedi(testo, perche: perche == "lavoro" ? "lettura" : perche, fineVoce: fineVoce)
+    }
+  }
+
   func chiedi(_ testo: String, perche: String, fineVoce: Date = Date(), agenda: Bool = false) {
     n += 1
     let mio = n
     turno?.cancel(); chiusura?.cancel()
-    if !agenda { ultima = (testo, perche, fineVoce); vecchia = !risposta.isEmpty } else { ultima = nil }
-    muta = true; finestra = false; attivita = ""
+    if !agenda { vecchia = !risposta.isEmpty; finestraFino = .distantPast }
+    muta = true; corretta = false; finestra = false; attivita = ""
     agendaInCorso = agenda
     lavora = !agenda // un promemoria si prepara in silenzio, e compare quando è pronto
+    if !agenda { apriFinestra(per: Self.FINESTRA) } // «…di pesce», «sotto i 40 euro»: aggiungere un dettaglio non vuole il nome
     turno = Task { [weak self] in
       guard let self else { return }
       var r = URLRequest(url: self.base.appending(path: "api/ask"), timeoutInterval: 1800)
@@ -112,7 +124,10 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
             if t == "mac", ["schermo", "clic", "trascina", "scorri", "muovi"].contains(e["name"] as? String ?? "") { self.onNascondi() }
           case "show": if let pid = e["pid"] as? Int32 { NSRunningApplication(processIdentifier: pid)?.activate() } // la finestra di Google davanti
           case "attesa" where !agenda: if e["attiva"] as? Bool == true { self.attivita = "Ci mette più del solito" }
-          case "ignore": self.registra("frase non per O.S.C.A.R. (ignorata dal cervello)"); self.finestraFino = .distantPast; self.vecchia = false
+          case "corretta" where !agenda:
+            self.corretta = true; self.vecchia = !self.muta; self.attivita = "Correggo"
+            self.registra(String(format: "correzione presa %.1f s dopo la fine della frase", -self.fineCorrezione.timeIntervalSinceNow))
+          case "ignore": self.registra("frase non per O.S.C.A.R. (ignorata dal cervello)"); self.finestraFino = .distantPast; self.finestra = false; self.vecchia = false
           case "promemoria": self.arriva(e)
           case "error" where !agenda: self.scrivi(e["s"] as? String ?? "Ho perso il filo.", false, fineVoce)
           default: break
@@ -132,8 +147,12 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
     let vera = s.contains { !$0.isWhitespace }
     if muta {
       guard vera else { return false }
-      muta = false; primaLettera = Date(); risposta = ""; vecchia = false; visibile = true
-      registra(String(format: "prima lettera %.1f s dopo la fine della frase", primaLettera.timeIntervalSince(fineVoce)))
+      muta = false; corretta = false; risposta = ""; vecchia = false; visibile = true
+      registra(String(format: "prima lettera %.1f s dopo la fine della frase", -fineVoce.timeIntervalSinceNow))
+      if lavora { apriFinestra(per: Self.FINESTRA) }
+    } else if corretta, vera {
+      corretta = false; risposta = ""; vecchia = false
+      apriFinestra(per: Self.FINESTRA)
     } else if dopoStrumento, vera {
       // «Controllo il prezzo.» era l'annuncio: arrivato il risultato, sparisce. Un testo vero resta
       risposta = risposta.count <= 80 ? "" : risposta + "\n"
@@ -214,11 +233,11 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
     if let a = s?["agenda"] as? Int, a > 0, !lavora, parziale.isEmpty, !agendaInCorso, schermoVisto { chiedi("", perche: "", agenda: true) }
   }
 
-  func manda(_ via: String, _ corpo: [String: Any]) {
+  func manda(_ via: String, _ corpo: [String: Any], _ poi: (@MainActor (Int) -> Void)? = nil) {
     var r = URLRequest(url: base.appending(path: via), timeoutInterval: 10)
     r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "content-type")
     r.httpBody = try? JSONSerialization.data(withJSONObject: corpo)
-    URLSession.shared.dataTask(with: r).resume()
+    URLSession.shared.dataTask(with: r) { _, r, _ in if let poi { Task { @MainActor in poi((r as? HTTPURLResponse)?.statusCode ?? 0) } } }.resume()
   }
   func registra(_ riga: String) { manda("api/log", ["line": riga]) } // mai le frasi: solo di che tipo erano
 

@@ -1,5 +1,5 @@
 // icona.mjs — la mini icona vera (mac/icona) contro un server finto: filtro del nome, risposta scritta, finestra senza nome,
-// promemoria, guasti, e l'orecchio su voci del Mac lette da file. Niente microfono, niente cervello. Circa 90 s.
+// promemoria, guasti, e l'orecchio su voci del Mac lette da file. Niente microfono, niente cervello. Circa 70 s.
 //   node prove/icona.mjs [cartella per le foto]
 // La pillola compare davvero in alto al centro dello schermo mentre gira.
 import { execFileSync, spawn } from 'node:child_process';
@@ -30,20 +30,28 @@ prova('solo stop: «Oscar, fermati» e «basta grazie» sì, «chiudi l\'HUD» e
   filtro('Oscar, fermati')[2] && filtro('basta grazie')[2] && filtro('Oscar chiudi')[2] && !filtro("Oscar chiudi l'HUD")[2] && !filtro('Oscar, basta latte?')[2]);
 
 // --- Il server finto ---
-let copione = [], domande = [], stop = 0, log = [], confermati = [], agenda = null, statoGet = [];
+let copione = [], domande = [], correzioni = [], libero = false, dopo = [], stop = 0, log = [], confermati = [], agenda = null, statoGet = [];
+let corrente = null;
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   let corpo = ''; for await (const d of req) corpo += d;
   const b = corpo ? JSON.parse(corpo) : {};
   if (u.pathname === '/api/status') { statoGet.push(Object.fromEntries(u.searchParams)); res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ agenda: agenda ? 1 : 0 })); return; }
   if (u.pathname === '/api/log') { log.push(b.line); res.writeHead(204).end(); return; }
+  if (u.pathname === '/api/correggi') { correzioni.push(b); if (libero) return void res.writeHead(409).end(); res.writeHead(204).end(); corrente?.(dopo); return; }
   if (u.pathname === '/api/stop') { stop++; res.writeHead(204).end(); return; }
   if (u.pathname === '/api/agenda/conferma') { confermati.push(b); agenda = null; res.writeHead(204).end(); return; }
   if (u.pathname === '/api/ask') {
     domande.push({ ...b, quando: Date.now() });
     res.writeHead(200, { 'content-type': 'application/x-ndjson' });
-    const passi = b.agenda ? [[50, { t: 'say', s: 'Chiama Giulia.' }], [50, { t: 'promemoria', ...agenda }]] : copione;
-    for (const [ms, ev] of passi) { await pausa(ms); if (res.destroyed) return; res.write(JSON.stringify(ev) + '\n'); }
+    const passi = b.agenda ? [[50, { t: 'say', s: 'Chiama Giulia.' }], [50, { t: 'promemoria', ...agenda }]] : [...copione];
+    let altri = null; corrente = (x) => { altri = x; }; // una correzione cambia quello che segue, sullo stesso flusso
+    for (let i = 0; i < passi.length || altri; i++) {
+      if (altri) { passi.splice(i, passi.length, ...altri); altri = null; }
+      const [ms, ev] = passi[i]; for (let k = 0; k < ms && !altri; k += 20) await pausa(20);
+      if (altri) { i--; continue; }
+      if (res.destroyed) return; res.write(JSON.stringify(ev) + '\n');
+    }
     res.end(JSON.stringify({ t: 'done' }) + '\n'); return;
   }
   res.writeHead(404).end();
@@ -101,10 +109,24 @@ try {
   prova('finestra chiusa: senza nome non passa più', domande.length === n);
 
   // Mentre lavora
-  copione = [[3000, { t: 'testo', s: 'Tardi.' }]];
-  o.di('frase Oscar, cercami un ristorante'); await pausa(200);
-  o.di('frase di pesce a Genova'); await pausa(300);
-  prova('la frase continuata riparte intera', domande.at(-1).text === 'cercami un ristorante di pesce a Genova', domande.at(-1).text);
+  copione = [[100, { t: 'testo', s: 'Cerco i ristoranti.' }], [50, { t: 'web', name: 'ricerca', detail: '' }], [20000, { t: 'testo', s: 'Tardi.' }]];
+  dopo = [[300, { t: 'corretta' }], [200, { t: 'testo', s: 'Passo a quelli di pesce.' }], [50, { t: 'web', name: 'ricerca', detail: '' }], [700, { t: 'testo', s: 'Da Soho, a Genova.' }]];
+  o.di('frase Oscar, cercami un ristorante'); s = await o.fino((x) => x.attivita === 'Cerco in rete');
+  prova('mentre lavora, per 15 s puoi aggiungere qualcosa senza nome', s.lavora && s.finestra); await o.foto('5-lavora-e-ascolta');
+  n = domande.length; o.di('parziale di pesce a Genova'); s = await o.stato(); prova('e vedi quello che dici', s.parziale === 'di pesce a Genova');
+  o.di('frase di pesce a Genova'); s = await o.fino((x) => x.attivita === 'Ti ho sentito'); await pausa(80);
+  prova('la correzione entra nel lavoro in corso, senza una domanda nuova', s.lavora && correzioni.length === 1 && correzioni[0].text === 'di pesce a Genova' && correzioni[0].why === 'lavoro' && domande.length === n);
+  s = await o.fino((x) => x.attivita === 'Correggo'); prova('quando il cervello l\'ha letta lo dice, e il testo di prima si spegne', s.attivita === 'Correggo' && s.vecchia);
+  s = await o.fino((x) => x.risposta.startsWith('Passo')); prova('la conferma prende il posto dell\'annuncio', s.risposta === 'Passo a quelli di pesce.' && !s.vecchia);
+  s = await o.fino((x) => !x.lavora); prova('e la risposta corretta chiude il lavoro', s.risposta === 'Da Soho, a Genova.');
+  libero = true; copione = [[1500, { t: 'testo', s: 'Uno.' }]]; o.di('frase Oscar, cerca'); await pausa(200); n = domande.length; copione = [[50, { t: 'testo', s: 'Due.' }]];
+  o.di('frase Oscar, anzi no, cerca altro'); s = await o.fino((x) => !x.lavora); libero = false;
+  prova('se nel frattempo aveva finito, diventa una domanda: niente si perde', domande.length === n + 1 && domande.at(-1).text === 'anzi no, cerca altro' && domande.at(-1).why === 'nome' && s.risposta === 'Due.');
+  copione = [[40000, { t: 'testo', s: 'Tardi.' }]]; n = correzioni.length;
+  o.di('frase Oscar, fai una cosa lunga'); await pausa(16500); s = await o.stato(); o.di('frase e adesso la pubblicità'); await pausa(200);
+  prova('dopo 15 s senza nome non passa più', !s.finestra && correzioni.length === n);
+  o.di('frase Oscar, falla più corta'); await pausa(200);
+  prova('col nome sempre', correzioni.length === n + 1 && correzioni.at(-1).why === 'nome');
   n = stop; o.di('frase Oscar, fermati'); await pausa(200); s = await o.stato();
   prova('«Oscar, fermati» lo ferma', stop === n + 1 && !s.lavora);
   n = domande.length; o.di('frase Oscar'); await pausa(100); o.di('frase che ore sono'); await pausa(200);
@@ -117,19 +139,19 @@ try {
   prova('si toglie di mezzo mentre guarda lo schermo e clicca, poi torna', nascosta && s.davanti);
   copione = [[50, { t: 'testo', s: 'Cinque cose da non perdere a Genova.\n' + Array.from({ length: 30 }, (_, i) => `Riga ${i + 1}, un posto qualunque del centro storico`).join('\n') }]];
   o.di('frase Oscar, elenca'); s = await o.fino((x) => !x.lavora); s = await o.stato();
-  prova('una risposta lunghissima non copre lo schermo', s.riquadro[3] < 480, `alta ${s.riquadro[3]} punti`); await o.foto('5-lunga');
+  prova('una risposta lunghissima non copre lo schermo', s.riquadro[3] < 480, `alta ${s.riquadro[3]} punti`); await o.foto('6-lunga');
   o.di('chiudi'); s = await o.fino((x) => x.riquadro[3] < 45);
   prova('chiusa, torna un puntino', !s.visibile && s.riquadro[3] < 45);
   o.di('riapri'); s = await o.stato(); prova('un clic la riapre', s.visibile); o.di('chiudi');
 
   // Promemoria
   agenda = { id: 7, gettone: 'g7', cosa: 'x', risposta: 'Sono le 18: chiama Giulia.', rileggi: false };
-  s = await o.fino((x) => x.promemoria.length === 1, 8000); await o.foto('6-promemoria');
+  s = await o.fino((x) => x.promemoria.length === 1, 8000); await o.foto('7-promemoria');
   prova('il promemoria compare da solo', s.promemoria[0] === 'Sono le 18: chiama Giulia.');
   await pausa(600);
   prova('la ricevuta parte dopo averlo mostrato', confermati.length === 1 && confermati[0].id === 7 && confermati[0].gettone === 'g7');
   copione = [[50, { t: 'testo', s: 'Le 18:02.' }]]; o.di('frase Oscar, che ore sono?'); s = await o.fino((x) => !x.lavora && x.risposta === 'Le 18:02.');
-  prova('e resta lì mentre fai altro, finché lo spunti', s.promemoria.length === 1); await o.foto('7-promemoria-e-risposta');
+  prova('e resta lì mentre fai altro, finché lo spunti', s.promemoria.length === 1); await o.foto('8-promemoria-e-risposta');
   o.di('spunta'); s = await o.stato(); prova('spuntato, sparisce', !s.promemoria.length);
   prova('dice al server che è viva', statoGet.length > 1 && statoGet.every((x) => x.icona === '1'));
   prova('nel registro mai le frasi', !log.some((l) => /Colosseo|sale|Genova|Giulia/i.test(l)), `${log.length} righe`);
@@ -141,7 +163,7 @@ try {
   prova('a riposo il disegno non costa', uso < 1, `${uso.toFixed(1)}% di un core, senza orecchio`);
 
   server.close(); server.closeAllConnections();
-  s = await o.fino((x) => x.guasto !== '', 14000); await o.foto('8-server-perso');
+  s = await o.fino((x) => x.guasto !== '', 14000); await o.foto('9-server-perso');
   prova('server perso: lo dice', s.guasto === 'Il server non risponde');
   const uscita = new Promise((ok) => o.p.on('exit', ok)); o.p.stdin.end();
   prova('morto il server, l\'icona se ne va da sola', await Promise.race([uscita.then(() => true), pausa(3000).then(() => false)]));

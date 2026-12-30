@@ -37,7 +37,7 @@ struct Vista: View {
 
   private var pillola: some View {
     HStack(spacing: 8) {
-      if o.lavora, o.guasto.isEmpty, o.parziale.isEmpty { Puntini() } else if !o.parziale.isEmpty { Barre(livello: o.livello) } else { Circle().fill(colore).frame(width: 9, height: 9) }
+      if o.lavora, o.guasto.isEmpty, o.parziale.isEmpty { Puntini(colore: colore) } else if !o.parziale.isEmpty { Barre(livello: o.livello) } else { Circle().fill(colore).frame(width: 9, height: 9) }
       if !testo.isEmpty { Text(testo).font(.system(size: 13)).foregroundStyle(.white.opacity(0.92)).lineLimit(1).truncationMode(.head) }
       if o.lavora { tasto("stop.fill", "Ferma") { o.ferma() } } else if o.visibile { tasto("xmark", "Chiudi") { o.chiudi() } }
     }
@@ -92,11 +92,12 @@ private struct Risposta: View {
   }
 }
 
-private struct Puntini: View { // sta pensando: si muove solo mentre pensa
+private struct Puntini: View { // sta pensando: si muove solo mentre pensa. Verde acqua: puoi aggiungere qualcosa senza il nome
+  let colore: Color
   var body: some View {
     TimelineView(.animation(minimumInterval: 1 / 20)) { t in
       let s = t.date.timeIntervalSinceReferenceDate
-      HStack(spacing: 3) { ForEach(0..<3) { i in Circle().fill(Color.ciano).frame(width: 5, height: 5).opacity(0.35 + 0.65 * max(0, sin(s * 5 - Double(i) * 0.9))) } }
+      HStack(spacing: 3) { ForEach(0..<3) { i in Circle().fill(colore).frame(width: 5, height: 5).opacity(0.35 + 0.65 * max(0, sin(s * 5 - Double(i) * 0.9))) } }
     }.frame(width: 21)
   }
 }

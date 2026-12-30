@@ -25,7 +25,9 @@ const out = (o) => console.log(JSON.stringify({ session_id: 's', ...o }));
 let resto = '';
 process.stdin.on('data', (d) => { resto += d; let i; while ((i = resto.indexOf('\\n')) >= 0) { const o = JSON.parse(resto.slice(0, i)); resto = resto.slice(i + 1);
   if (o.type !== 'user') { if (o.request?.subtype === 'interrupt') out({ type: 'result' }); continue; }
+  if (/\\[in corsa/.test(o.message.content)) out({ type: 'user', isReplay: true, uuid: o.uuid, message: o.message });
   const t = o.message.content; segna('MESSAGGIO ' + t.replace(/\\n/g, ' ⏎ '));
+  if (/lavoro lungo/.test(t)) { out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'l', name: 'WebSearch', input: {} }] } }); continue; }
   const testo = /apri lud/i.test(t) ? 'Eccolo. [[hud]]' : /torna piccolo/.test(t) ? 'Torno piccolo. [[icona]]' : /mostrami/.test(t) ? '[[mostra]] Guarda. [[vedi: Louvre | museo]]' : 'Sono le otto. E piove.';
   out({ type: 'stream_event', event: { type: 'message_start', message: { usage: { input_tokens: 10 } } } });
   for (const p of testo.match(/.{1,5}/gs)) out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: p } } });
@@ -58,6 +60,13 @@ try {
   prova('all\'HUD arrivano le frasi, senza pezzetti', e.some((x) => x.t === 'say') && !e.some((x) => x.t === 'testo') && /\[schermo: HUD\]/.test(letto()));
   e = await chiedi('mostrami il Louvre', 'icona');
   prova('con l\'icona niente schede, e «mostra» arriva', e.some((x) => x.t === 'show') && !e.some((x) => x.t === 'vedi'), JSON.stringify(e.find((x) => x.t === 'show')));
+
+  // Parlargli mentre lavora: la correzione arriva al cervello dentro la stessa risposta
+  prova('fermo: niente da correggere', (await post('/api/correggi', { text: 'x', why: 'nome' })).status === 409);
+  const lunga = chiedi('un lavoro lungo', 'icona'); await attendi(() => /lavoro lungo/.test(letto())); await pausa(150);
+  const strana = (await post('/api/correggi', { text: 'x', why: 'constructor' })).status, presa = (await post('/api/correggi', { text: 'anzi, più corto', why: 'lavoro' })).status;
+  e = await lunga;
+  prova('mentre lavora: la correzione entra nella stessa risposta', strana === 400 && presa === 204 && e.findIndex((x) => x.t === 'corretta') > e.findIndex((x) => x.t === 'web') && e.at(-1).t === 'done' && /\[in corsa: senza nome\] ⏎ anzi, più corto/.test(letto()));
 
   // Il report con l'HUD chiuso: il rifiuto è dello strumento, non solo della persona
   const mcp = spawn(process.execPath, [path.join(ROOT, 'mac', 'mac-mcp.mjs'), '--porta', String(PORTA)], { stdio: ['pipe', 'pipe', 'ignore'] });
@@ -99,7 +108,7 @@ try {
   await post('/api/hud', {});
   prova('e un doppio clic sull\'app la riaccende', await attendi(() => conta('ICONA accesa') === 5));
   const f = fs.readFileSync(path.join(tmp, 'cervello', 'facce.log'), 'utf8');
-  prova('il conto della settimana: domande e aperture dell\'HUD, senza testo', (f.match(/domanda icona/g) || []).length === 3 && (f.match(/apro l'HUD/g) || []).length === 2 && !/Louvre|ore/.test(f));
+  prova('il conto della settimana: domande e aperture dell\'HUD, senza testo', (f.match(/domanda icona/g) || []).length === 4 && (f.match(/correzione/g) || []).length === 1 && (f.match(/apro l'HUD/g) || []).length === 2 && !/Louvre|ore/.test(f));
   mcp.kill();
   const ultima = pid('ICONA accesa'); server.kill('SIGKILL'); await pausa(1500);
   prova('morto il server di colpo, l\'icona non resta orfana', !vivo(ultima));
