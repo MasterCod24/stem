@@ -16,6 +16,10 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
   @Published var promemoria: [Promemoria] = []
   @Published var guasto = ""
   @Published var livello: CGFloat = 0
+  @Published var meteo: TesseraMeteo? // la prima pagina, quando la domanda era sul tempo
+  @Published var pagina = 0
+  @Published var colpi = 0            // segnali del cervello: ognuno dà un colpetto al puntino
+  private(set) var daQuando = Date()  // l'inizio del lavoro, per l'anello dei secondi
   var sopra = false { didSet { if !sopra { chiudiFra() } } } // il mouse è sulla risposta: non si chiude
 
   let base: URL
@@ -24,6 +28,7 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
   private var turno: Task<Void, Never>?, n = 0
   private var muta = true             // in questo turno non ha ancora scritto niente
   private var corretta = false        // il cervello ha letto una correzione: il testo che arriva prende il posto di quello di prima
+  private var meteoNuovo = false      // la tessera del meteo è di questa domanda, non di quella prima
   private var fineCorrezione = Date() // quando Tony ha finito di dirla
   private var finestraFino = Date.distantPast, chiamato = Date.distantPast
   private var chiusura: Task<Void, Never>?
@@ -62,7 +67,7 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
     parziale = ""; livello = 0
     let p = perLui(t, inizio)
     if soloStop(t), p != nil || lavora || visibile { registra(lavora ? "fermato a voce" : "chiuso a voce"); lavora ? ferma() : chiudi(); return }
-    if let p, p.testo.isEmpty || p.testo == "?" { chiamato = Date(); apriFinestra(per: Self.FINESTRA); registra("chiamato: aspetto la domanda"); return }
+    if let p, p.testo.isEmpty || p.testo == "?" { chiamato = Date(); colpi += 1; apriFinestra(per: Self.FINESTRA); registra("chiamato: aspetto la domanda"); return }
     if let p, !lavora, parole(p.testo).count == 1, norm(p.testo).hasPrefix("prov") { contaProva(); return }
     if let p {
       chiamato = .distantPast
@@ -78,7 +83,7 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
   private func contaProva() {
     if -ultimaProva.timeIntervalSinceNow > 120 { prove = 0 }
     prove += 1; ultimaProva = Date()
-    risposta = "Sentito \(prove) \(prove == 1 ? "volta" : "volte")."; vecchia = false; visibile = true
+    risposta = "Sentito \(prove) \(prove == 1 ? "volta" : "volte")."; meteo = nil; pagina = 0; vecchia = false; visibile = true
     registra("prova dell'orecchio: \(prove)")
     apriFinestra(per: 0); chiudiFra(20)
   }
@@ -100,8 +105,8 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
     n += 1
     let mio = n
     turno?.cancel(); chiusura?.cancel()
-    if !agenda { vecchia = !risposta.isEmpty; finestraFino = .distantPast }
-    muta = true; corretta = false; finestra = false; attivita = ""
+    if !agenda { vecchia = !risposta.isEmpty || meteo != nil; finestraFino = .distantPast; daQuando = Date() }
+    muta = true; corretta = false; meteoNuovo = false; finestra = false; attivita = ""
     agendaInCorso = agenda
     lavora = !agenda // un promemoria si prepara in silenzio, e compare quando è pronto
     if !agenda { apriFinestra(per: Self.FINESTRA) } // «…di pesce», «sotto i 40 euro»: aggiungere un dettaglio non vuole il nome
@@ -119,13 +124,15 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
           switch t {
           case "testo" where !agenda: if self.scrivi(e["s"] as? String ?? "", dopoStrumento, fineVoce) { dopoStrumento = false }
           case "tool", "web", "mac", "file":
-            dopoStrumento = true
+            dopoStrumento = true; if !agenda { self.colpi += 1 }
             if !agenda { self.attivita = Self.cosaFa(t, e["name"] as? String ?? "", e["detail"] as? String ?? "") }
             if t == "mac", ["schermo", "clic", "trascina", "scorri", "muovi"].contains(e["name"] as? String ?? "") { self.onNascondi() }
+          case "vivo": if self.lavora { self.colpi += 1 }
+          case "meteo" where !agenda: self.cielo(e["tessera"])
           case "show": if let pid = e["pid"] as? Int32 { NSRunningApplication(processIdentifier: pid)?.activate() } // la finestra di Google davanti
           case "attesa" where !agenda: if e["attiva"] as? Bool == true { self.attivita = "Ci mette più del solito" }
           case "corretta" where !agenda:
-            self.corretta = true; self.vecchia = !self.muta; self.attivita = "Correggo"
+            self.corretta = true; self.meteoNuovo = false; self.vecchia = !self.muta || self.meteo != nil; self.attivita = "Correggo"
             self.registra(String(format: "correzione presa %.1f s dopo la fine della frase", -self.fineCorrezione.timeIntervalSinceNow))
           case "ignore": self.registra("frase non per O.S.C.A.R. (ignorata dal cervello)"); self.finestraFino = .distantPast; self.finestra = false; self.vecchia = false
           case "promemoria": self.arriva(e)
@@ -147,23 +154,33 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
     let vera = s.contains { !$0.isWhitespace }
     if muta {
       guard vera else { return false }
-      muta = false; corretta = false; risposta = ""; vecchia = false; visibile = true
+      muta = false; corretta = false; nuova(); visibile = true
       registra(String(format: "prima lettera %.1f s dopo la fine della frase", -fineVoce.timeIntervalSinceNow))
       if lavora { apriFinestra(per: Self.FINESTRA) }
     } else if corretta, vera {
-      corretta = false; risposta = ""; vecchia = false
+      corretta = false; nuova()
       apriFinestra(per: Self.FINESTRA)
     } else if dopoStrumento, vera {
       // «Controllo il prezzo.» era l'annuncio: arrivato il risultato, sparisce. Un testo vero resta
       risposta = risposta.count <= 80 ? "" : risposta + "\n"
     }
+    if vera { attivita = "" } // sta scrivendo: cosa faceva prima non serve più
     if risposta.isEmpty { risposta = String(s.drop(while: \.isWhitespace)) } else { risposta += s }
     return vera
   }
 
+  private func nuova() { risposta = ""; if !meteoNuovo { meteo = nil; pagina = 0 }; vecchia = false }
+
+  // «Che tempo fa?»: la tessera arriva appena ci sono i dati, prima delle parole, che diventano la pagina dopo
+  private func cielo(_ x: Any?) {
+    guard let x, let d = try? JSONSerialization.data(withJSONObject: x), let m = try? JSONDecoder().decode(TesseraMeteo.self, from: d) else { return }
+    if muta || corretta || risposta.count <= Self.ANNUNCIO { risposta = "" } // «Guardo il cielo.»
+    meteo = m; meteoNuovo = true; pagina = 0; vecchia = false; visibile = true; attivita = ""
+  }
+
   private func finito() {
     agendaInCorso = false; lavora = false; attivita = ""; vecchia = false
-    guard !muta else { chiudiFra(); return }
+    guard !muta || meteoNuovo else { chiudiFra(); return }
     risposta = risposta.trimmingCharacters(in: .whitespacesAndNewlines)
     apriFinestra(per: Double(parole(risposta).count) / Self.PAROLE_AL_SECONDO + Self.FINESTRA)
   }
@@ -182,7 +199,7 @@ struct Promemoria: Identifiable, Equatable { let id: Int; let testo: String }
   }
 
   func chiudi() { chiusura?.cancel(); visibile = false; finestra = false; finestraFino = .distantPast; chiamato = .distantPast }
-  func riapri() { guard !risposta.isEmpty else { return }; visibile = true; finestraFino = .distantPast; chiudiFra(60) }
+  func riapri() { guard !risposta.isEmpty || meteo != nil else { return }; visibile = true; finestraFino = .distantPast; chiudiFra(60) }
   func ferma() {
     n += 1; turno?.cancel()
     manda("api/stop", [:])

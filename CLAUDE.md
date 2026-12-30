@@ -15,9 +15,27 @@ O.S.C.A.R. è l'assistente di Tony sul Mac, stile JARVIS. È sempre in ascolto e
 4. **Cosa resta aperto:** la sezione qui sotto.
 
 ## Aperto (al 30/12/2026)
+- **La Tessera, la grafica nuova della mini icona: richiesta di Tony del 30/12, scelta da lui fra tre varianti animate, costruita e provata, mai usata da lui.** Tony: «stile minimalista e moderno, movimenti guidati dalla fisica, transizioni sotto i 300 ms, senza scatti; piccolo e leggibile a colpo d'occhio; il logo e la palette restano». Ha scelto la C. Le tre varianti sono in `runtime/riquadro/varianti.html` della worktree.
+  - **Com'è:** il puntino non si sposta mai. Sotto esce un corpo solo: una pillola mentre ascolta e lavora, una tessera sempre di 232 × 144 punti per la risposta. Un numero con la sua unità o un orario all'inizio della risposta va in grande, la fonte nel piede, il testo lungo a pagine con un clic.
+  - **Il lavoro:** l'anello conta i secondi (un giro al minuto) e il puntino dà un colpetto a ogni segno di vita vero del cervello (evento `vivo`, al massimo uno al secondo). Fermo a lungo vuol dire cervello fermo.
+  - **Il meteo:** con l'icona `mostra_meteo` apre una tessera con gradi, titolo e cinque ore, o tre giorni se la domanda è su domani o dopodomani (campo `giorno` dello strumento). La prima frase del cervello, al massimo 25 caratteri, prende il posto del titolo; un avviso scende sotto in arancione.
+  - **Misurato nell'icona vera** (M2, schermo a 60 Hz): ogni passaggio è fermo entro 150–205 ms; in 10 giri di 5 passaggi, 1 fotogramma su 547 oltre i 25 ms, il primo in assoluto. Lo dice il filo principale dell'icona, non lo schermo. A riposo 0,1–0,3% di un core, mentre il cervello pensa 2–3%. Con cervello e meteo veri la tessera del meteo arriva a 1,6–2,4 s dalla domanda, la frase a 2,5–3,4 s.
+  - **Il costo:** 1.024 righe di Swift contro 743, quasi tutte nel disegno.
+  - **Un difetto trovato dalla prova col cervello vero:** con la nebbia, «Sì, portalo» finiva nella pagina dopo perché l'avviso teneva il titolo.
+  - **Scelte mie, da guardare con Tony:**
+    - «Parla pure» non c'è più: lo dice il verde acqua del puntino;
+    - finché la risposta è solo un annuncio (fino a 40 caratteri) resta nella pillola, senza aprire la tessera;
+    - con la tessera aperta le parole di Tony e cosa sta facendo passano dal piede;
+    - il calo di pressione non diventa un titolo: a colpo d'occhio non dice niente; resta nel testo per il cervello;
+    - sole e luna sono bianchi, perché giallo e arancio vogliono dire altro;
+    - una tessera breve («18:02») resta grande come le altre.
+  - **Prove:** `prove/icona.mjs` 60 su 60 (coi clic veri, mandati solo alla sua finestra), `prove/meteo.mjs --rete` 68 su 68, `prove/icona-orecchio.mjs` 12 su 12, `prove/facce.mjs` 22 su 22, `prove/icona-cervello.mjs` 8 su 8, `prove/meteo-hud.mjs` 33 su 33 da sola (32 mentre girava un'altra prova: un p10 a 42 fps). Passano anche `correzioni` 9, `ologramma-server` 136, `schede` 33, `agenda-consegna` 6, `cervello-interruzioni` 6 e `cervello-inattivo` 4.
+  - **Clic:** 182 su 182 presi, anche a 0,18 s uno dall'altro e mentre la finestra si stringe. Due fallimenti all'inizio erano della prova: il clic finto usava la posizione vecchia dopo che la finestra si era stretta.
+  - **Mai provati:** sullo schermo di Tony con la sua voce, il secondo monitor, «Riduci movimento» di macOS (le molle si spengono), VoiceOver.
+  - **Dopo, lavoro separato chiesto da Tony:** la guida visiva a schermo, con puntatore e indicatori.
 - **Parlargli mentre lavora: richiesta di Tony del 30/12, costruita e provata col cervello vero e una voce da file, mai usata da lui.** Tony: «puoi parlargli mentre lavora per correggere il tiro, aggiungere dettagli o cambiare direzione a un'attività già avviata». Prima, col nome, la frase buttava via il lavoro e ripartiva da capo; senza nome passava solo entro 6 s, se non aveva ancora scritto niente. Solo con la mini icona: nell'HUD resta com'era.
   - **Come:** `correggi` in `brain.mjs`, via `POST /api/correggi`. Claude Code accetta un messaggio a turno in corso e lo legge alla fine dello strumento (provato con la 2.1.310). Se in mano c'è un'azione (clic, file, Blender) la correzione aspetta che finisca; se sta pensando, scrivendo o cercando, il turno si ferma e riparte dalla correzione, con tutto quello che ha già fatto. Una frase senza nome non tronca mai niente.
-  - **Quando passa:** col nome sempre; senza nome nei 15 s dopo la domanda, dopo una correzione o dopo che O.S.C.A.R. ha scritto qualcosa. In quel tempo i puntini sono verde acqua. È la regola del 12/11, contata anche mentre lavora.
+  - **Quando passa:** col nome sempre; senza nome nei 15 s dopo la domanda, dopo una correzione o dopo che O.S.C.A.R. ha scritto qualcosa. In quel tempo il puntino è verde acqua. È la regola del 12/11, contata anche mentre lavora.
   - **Misurato** (30/12): col nome la correzione è letta dopo 1,0–1,1 s (3 su 3). Nel primo giro, senza troncare le ricerche, 5,6–11,7 s: aspettava la fine di una ricerca che non serviva più. Con la voce, dalla fine della frase: 2,3 s col nome, 5,2 senza (una volta sola ciascuna).
   - **Lo stop:** una correzione ancora in coda, dopo un'interruzione, ripartiva da sola come un turno nuovo. Ora si annulla prima (`cancel_async_message`).
   - **Scelte mie, da guardare con Tony:** un'altra domanda in mezzo («quanto fa 12 per 12?») ha la sua risposta e poi il lavoro finisce, ma la ricerca troncata si rifà; la risposta corretta prende il posto di quella di prima; niente 15 s di finestra rinnovati durante un lavoro lungo e muto: lì vuole il nome.
@@ -35,12 +53,12 @@ O.S.C.A.R. è l'assistente di Tony sul Mac, stile JARVIS. È sempre in ascolto e
   - **L'orecchio:** dalla fine della voce alla domanda 0,71 s di mediana, 0,76 al massimo (8 frasi, due voci del Mac). Il testo provvisorio di macOS perde l'ultima parola («apri l'HUD» arrivava «apri»), e quello definitivo da solo arriva 2,6 s dopo: a 0,45 s di silenzio glielo si chiede (`finalize`), e arriva in tempo. «HUD» lo scrive «Lud»: lo sa la persona.
   - **Scelte mie, da guardare con Tony:**
     - la risposta si chiude da sola dopo il tempo per leggerla (4 parole al secondo) più 15 s; il mouse sopra la tiene aperta, un clic sul puntino la riapre;
-    - in quel tempo si parla senza nome, e la pillola è verde acqua («Parla pure»);
+    - in quel tempo si parla senza nome, e il puntino è verde acqua;
     - un annuncio («Controllo il prezzo.») sparisce quando arriva il risultato;
     - i promemoria suonano una volta e restano finché li spunta;
     - l'icona si nasconde 1,2 s quando O.S.C.A.R. guarda lo schermo o clicca, per non coprirgli niente;
     - Google si apre solo quando serve, e «mostra» lo porta davanti;
-    - niente schede, animazioni, report e vista meteo: con l'icona vogliono l'HUD. Le mani sugli ologrammi pure; senza HUD resta il mouse di Blender.
+    - niente schede, animazioni, report e globo del meteo: con l'icona vogliono l'HUD (dal 30/12 sera il meteo ha la sua tessera). Le mani sugli ologrammi pure; senza HUD resta il mouse di Blender.
   - **Prove:** `prove/icona.mjs` 32 su 32, `prove/icona-orecchio.mjs` 12 su 12 dopo aver scritto «Lud» come atteso (10 su 12 con «HUD»), `prove/facce.mjs` 20 su 20, `prove/icona-cervello.mjs` 7 su 7 al primo giro; `prove/conversazione-cervello.mjs` 6 su 6 con la persona nuova. Passano anche `ologramma-server` 136, `schede` 33, `voce` 14, `meteo` 37, `cervello-interruzioni` 6, `agenda-consegna` 6 e `avvio-app`. L'HUD (`public/`) non è cambiato e le sue prove non sono state rifatte.
   - **`prove/cervello-inattivo.mjs` balla:** fallisce 1 volta su 12 anche sul codice di prima (pezzi ogni 70 ms contro una soglia di 100).
   - **Primo uso vero** (30/12, 00:59): una domanda, prima lettera a 2,7 s, la prima dopo l'avvio. Più lenta della mediana della prova (1,5): se restano così anche le successive, si guarda `grep 'prima lettera' runtime/ascolto.log`.
@@ -459,6 +477,7 @@ Restano decisioni di Tony, non lavoro sul codice:
   - **La consegna.** L’HUD verifica lo stato ogni 5 secondi. Il server assegna un solo compito alla volta e registra il tentativo prima di passarlo a Claude. Salva la risposta e attende la ricevuta dell’HUD dopo la visualizzazione o la lettura. Una prenotazione senza ricevuta scade dopo 45 secondi e viene rinnovata durante il lavoro. Alla riconsegna l’HUD riceve il risultato già salvato, oppure l’avviso di esito da verificare.
 - **`salti.mjs`** salva le foto dei salti delle mani che l'HUD manda con `POST /api/mani/salto` (solo dal browser dell'HUD, JPEG in base64, al massimo 350 KB), in `<stato>/salti/<giorno>/`, e cancella i giorni più vecchi di 7, anche all'avvio. In `mani.js`, `disegnaSalto` fa la foto e `inviaSalto` la manda; `createMani` le scatta solo con `onSalto`.
 - **`meteo.mjs`** scarica le previsioni di Open-Meteo per un luogo e scrive il riassunto per il cervello.
+  - `tesseraMeteo` (30/12) le riduce a quello che la mini icona disegna: dato, titolo, simbolo (nomi di SF Symbols), colonne, `attenzione`. Il server la manda all'icona al posto dei dati, e dice al cervello cosa Tony sta già vedendo.
   - Una richiesta sola: adesso, 19 ore (da −6 a +12), 57 quarti d'ora (da −2 h a +12 h) e 3 giorni, con `timeformat=unixtime`. Il luogo dal nome con la geocodifica di Open-Meteo; l'ultimo resta in `runtime/meteo.json`.
   - `POST /api/meteo` solo dallo strumento `mostra_meteo` di `mac/mac-mcp.mjs`, che è un client sottile fuori dalle code di mouse e ologrammi; con `origin` risponde 403. Il server manda i dati all'HUD dentro il turno del cervello (`brain.notify`, evento `meteo`) e chiude l'ologramma.
   - `GET /api/meteo` dà all'HUD aperto gli ultimi dati, riscaricati se hanno più di 10 minuti.
@@ -487,7 +506,8 @@ Restano decisioni di Tony, non lavoro sul codice:
   - `Orecchio.swift`: microfono (`AVAudioEngine`, senza cancellazione dell'eco: non c'è una voce da togliere, e così il cursore del microfono non si muove) e trascrizione sul Mac. La frase finisce con 0,7 s di silenzio (1,6 dopo il solo nome, 2,6 a metà frase). Si riaccende da solo se cambia il microfono o il suono si ferma;
   - `Filtro.swift`: il nome, le frasi a metà, gli stop. Copia le regole di `public/nome.js` e `oscar.js`: `prove/icona.mjs` controlla che il nome si riconosca uguale;
   - `Oscar.swift`: di chi è la frase, la domanda al server, la risposta, i promemoria, i guasti. Nel registro mai le frasi;
-  - `Vista.swift` e `main.swift`: puntino, pillola, riquadro, menu; una finestra che non prende mai il fuoco, sopra tutte, su ogni Spazio;
+  - `Vista.swift`: la Tessera. `Oscar.forma` decide fra puntino, pillola e tessera; `Corpo` è l'unica cosa che cambia misura, su una molla (`Molla`: le equazioni di `fisica.js`, più svelte), e scopre un contenuto che ha già la misura finale, così il testo non si rimescola. `Foglio` legge la risposta (dato, prima frase, corpo, fonte) e la impagina;
+  - `main.swift`: una finestra che non prende mai il fuoco, sopra tutte, su ogni Spazio. Mentre si muove è grande quanto il più grande fra partenza e arrivo, dopo 0,4 s si stringe; dove è trasparente il clic passa sotto;
   - per provarla: `--prova` prende comandi da stdin, `--wav` ascolta un file, `--filtro` prova solo le regole.
 - **`public/`** è l'HUD:
   - `index.html`: la palette sta in variabili CSS.
@@ -628,10 +648,10 @@ Restano decisioni di Tony, non lavoro sul codice:
 - **Conversazione col cervello vero:** `node prove/conversazione-cervello.mjs [uscita]`. Uno O.S.C.A.R. di prova (`prove/oscar-di-prova.mjs`, porte 4452, 8952, 9352), 12 domande come le manda l'HUD: dirette, con ricerca, un'interruzione col numero della frase, la TV sopra la voce, una frase continuata. Stampa ogni frase coi tempi e controlla i sei criteri scritti in testa al file. Consuma come 12 domande a O.S.C.A.R.
 - **Correzioni in corsa:** `node --test prove/correzioni.mjs` (4 s, claude finto) e `node prove/correzioni-cervello.mjs` (circa 2 minuti, cervello vero): cambio di direzione, dettaglio, altra domanda in mezzo, TV, lavoro a fondo, stop. Consuma come 6 domande con ricerca.
 - **La mini icona:** la pillola compare davvero sullo schermo, il microfono non si apre mai.
-  - `node prove/icona.mjs [cartella-foto]` (70 s): l'icona vera con un server finto.
+  - `node prove/icona.mjs [cartella-foto] [--parte dialogo|tessera]` (50 s): l'icona vera con un server finto, in due processi insieme. Misura anche i movimenti e fa clic veri, solo nella sua finestra.
   - `node prove/icona-orecchio.mjs` (90 s): due voci del Mac da file, cosa arriva e dopo quanto. Da sola: misura tempi.
   - `node prove/facce.mjs` (60 s): il server vero che scambia icona e HUD, con icona, HUD e cervello finti.
-  - `node prove/icona-cervello.mjs` (2 minuti): come scrive il cervello vero; consuma come 9 domande.
+  - `node prove/icona-cervello.mjs` (2 minuti): come scrive il cervello vero; consuma come 11 domande. `OSCAR_MODEL=…` davanti prova un altro cervello (vale per tutte le prove di `oscar-di-prova.mjs`), `PORTA=4463` ne fa girare due insieme.
 - **Il browser:** `prove/hud-foto.mjs` prova la vista a schermo intero con uno screencast finto (una pagina di prenotazione fotografata all'inizio): entrata, nucleo all'attracco, mirino, staffe, colori veri, segnale assente, e la fotografa. `node prove/browser-fx.mjs` (5 s, porte 4611 e 9611, senza O.S.C.A.R.) prova `browser-fx.js` in un Chrome vero, con la funzione `__oscarFx` come la mette il server e il mouse mandato come lo manda Playwright.
 - **L'eco con le casse vere:** `node prove/eco.mjs` (circa un minuto e mezzo). Con O.S.C.A.R. spento e la stanza in silenzio: il Mac parla ad alta voce con due voci del Mac, una da Chrome e una da `afplay`, e conta le parole che il riconoscitore sente col microfono suo (`oggi`), sulla traccia con l'AEC e il controllo automatico del guadagno (`agc`) e senza (`aec`, come l'HUD). Prima di ogni giro mette il cursore del microfono di macOS a 100 (`VOLUME_MIC=60` per un altro valore), lo legge ogni mezzo secondo e alla fine lo rimette dov'era. Il modello vocale lo clona dal profilo dell'HUD. Da rifare cambiando casse (monitor, cuffie).
 - **Interruzioni del cervello:** `node prove/cervello-interruzioni.mjs` (circa 15 s, senza server né modello). Un claude finto non chiude mai il turno; tre domande ravvicinate lo fanno uccidere due volte, e ogni avvio deve riprendere la stessa conversazione. Poi l'impronta: stessa persona riprende, persona cambiata o file senza impronta no.
@@ -650,6 +670,7 @@ Restano decisioni di Tony, non lavoro sul codice:
   - arancione e rosso solo per le anomalie (`S.allarme`, `.attenzione`, `.cede`, la scala degli sforzi), mai per decorare.
   - Eccezione (scelta di Tony dell'11/11): il `colore` di un pezzo dell'ologramma è il colore dell'oggetto, anche rosso o arancione, e vale solo nei modi ologramma e solido.
   - Eccezione della meteo (12/11): nel radar l'arancione parte da 38 dBZ (circa 8 mm/h con Marshall-Palmer, il «very heavy» del Met Office) e il rosso da 50 dBZ (circa 50 mm/h, «violent»), le stesse soglie degli avvisi, che sono riquadri arancioni o rossi. Il verde acqua (`--acqua`) segna il luogo e l'ora attuale.
+  - La tessera del meteo (30/12): arancione solo il titolo o la riga di un avviso, con le soglie di `avvisi`; verde acqua l'ora o il giorno di cui si parla; ciano quello che cade dalla nuvola.
   - Il globo (scelta di Tony del 12/11): mare `#020b14`, atmosfera blu elettrico `#00a8ff`, terre a esagoni `#00f0ff`. Sono decorazione della famiglia del ciano; nel radar valgono le soglie di sopra.
   - Il blu elettrico (`--blu`, #3d8bff, 30/11): la voce di O.S.C.A.R. dove sta accanto al microfono (l'onda nel pannello del cervello). Il verde acqua segna anche la finestra per parlare senza nome (l'arco del quadrante e il pannello dell'ingresso): passa come «per O.S.C.A.R.».
   - Un colore nuovo con un significato va scritto qui.

@@ -100,7 +100,7 @@ export function normalizza(raw, luogo, preso) {
     luogo: { ...luogo, quota: fin(raw?.elevation), fuso: typeof raw?.timezone === 'string' ? raw.timezone : 'UTC', offset },
     preso,
     ora,
-    ore: serie(raw?.hourly, { ...ORA, prob: 'precipitation_probability' }),
+    ore: serie(raw?.hourly, { ...ORA, prob: 'precipitation_probability', giorno: 'is_day' }),
     quarti: serie(raw?.minutely_15, { mm: 'precipitation', codice: 'weather_code' }),
     giorni: serie(raw?.daily, { codice: 'weather_code', max: 'temperature_2m_max', min: 'temperature_2m_min', mm: 'precipitation_sum',
       prob: 'precipitation_probability_max', raffiche: 'wind_gusts_10m_max' }),

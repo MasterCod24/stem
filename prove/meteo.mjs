@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as M from '../public/meteo/dati.js';
-import { createMeteo, testoMeteo } from '../meteo.mjs';
+import { createMeteo, testoMeteo, tesseraMeteo } from '../meteo.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const RETE = process.argv.includes('--rete');
@@ -46,6 +46,28 @@ function finto({ pressioni = (i) => 1010, codici = () => 3, raffiche = () => 15,
 const LUOGO = { nome: 'Milano', regione: 'Lombardia', paese: 'Italia', lat: 45.4643, lon: 9.1895 };
 const dati = (o) => M.normalizza(finto(o), LUOGO, ADESSO);
 const T = (hh, mm) => Date.UTC(2026, 10, 12, hh, mm); // un quarto, in UTC
+
+titolo('La tessera della mini icona');
+{
+  const t = (o, g, quando = ADESSO) => tesseraMeteo(dati(o), quando, g), corto = (x) => `${x.dato} | ${x.dove} | ${x.titolo} | ${x.icona}${x.attenzione ? ' !' : ''}`;
+  const p = t({ bagnati: [[T(17, 15), T(19, 0)]] }); // pioggia fra le 17:00 e le 19:00 UTC, cioè dalle 18 di Roma
+  esito(p.dato === '11°' && p.dove === 'Milano' && p.titolo === 'Pioggia dalle 18' && !p.attenzione, 'pioggia in arrivo: quando comincia', corto(p));
+  esito(p.colonne.length === 5 && p.colonne[0].nome === 'Ora' && p.colonne[0].accesa && p.colonne.slice(1).map((c) => c.nome).join() === '19,22,1,4', 'cinque colonne: adesso, poi ogni tre ore, ora di Roma', p.colonne.map((c) => c.nome).join(' '));
+  const inCorso = t({ bagnati: [[T(14, 0), T(17, 0)]] }), sereno = t({ codici: () => 0, ora: { weather_code: 0 } }), notte = t({ codici: () => 0, ora: { weather_code: 0, is_day: 0 } });
+  esito(inCorso.titolo === 'Pioggia fino alle 18', 'piove già: quando smette', corto(inCorso));
+  esito(sereno.titolo === 'Sereno' && sereno.icona === 'sun.max' && notte.icona === 'moon.stars' && sereno.colonne[2].icona === 'moon.stars', 'sereno: il sole di giorno, la luna di notte', `${corto(sereno)}; alle 22 ${sereno.colonne[2].icona}`);
+  const vento = t({ raffiche: (h) => (h > 3 && h < 5 ? 74 : 15) }), nebbia = t({ vis: () => 400, ora: { visibility: 400 } });
+  esito(vento.attenzione && vento.titolo === 'Raffiche a 74 km/h alle 20', 'un avviso prende il titolo, in arancio', corto(vento));
+  esito(nebbia.attenzione && nebbia.titolo === 'Nebbia', 'nebbia adesso', corto(nebbia));
+  const calo = t({ pressioni: (h) => 1000 - (h * 5) / 3 }); esito(!calo.attenzione, 'il calo di pressione da solo no: a colpo d\'occhio non dice niente', corto(calo));
+  const domani = t({}, 1);
+  esito(domani.dato === '15°' && domani.dove === 'Milano, domani' && domani.titolo === 'Coperto' && domani.colonne.map((c) => c.nome).join() === 'Oggi,Domani' && domani.colonne[1].accesa && domani.colonne[1].testo === '8° 15°', 'domani: il suo massimo, e i giorni in fila', corto(domani));
+  const lunghi = [vento, nebbia, p, t({ codici: () => 99, ora: { weather_code: 99 } }), t({ codici: () => 67, codiceQuarto: () => 67, bagnati: [[T(16, 0), T(17, 0)]] }), t({ bagnati: [[T(16, 0), T(17, 0)]], mmQuarto: () => 14 }), t({ codiceQuarto: () => 73, bagnati: [[T(23, 0), T(23, 30)]] })];
+  esito(lunghi.every((x) => x.titolo.length <= 27), 'nessun titolo più lungo di 27 caratteri: oltre si taglia', lunghi.map((x) => x.titolo).join(' | '));
+  const mezzanotte = t({ bagnati: [[T(23, 15), T(23, 45)]] }), una = t({ bagnati: [[Date.UTC(2026, 10, 13, 0, 15), Date.UTC(2026, 10, 13, 1, 0)]] });
+  esito(mezzanotte.titolo === 'Pioggia da mezzanotte' && una.titolo === "Pioggia dall'1", 'gli orari si leggono in italiano', `${mezzanotte.titolo} | ${una.titolo}`);
+  const vuota = JSON.stringify(tesseraMeteo(M.normalizza({}, LUOGO, ADESSO), ADESSO)); esito(!/undefined|null|NaN/.test(vuota), 'senza dati non scrive niente di storto', vuota.slice(0, 90));
+}
 
 titolo('Precipitazioni: quando cominciano e quando finiscono');
 { // l'esempio di Tony: quarti bagnati dalle 16:00 alle 17:00 UTC, cioè la pioggia fra le 16:45 e le 18:00 di Roma
@@ -207,7 +229,7 @@ if (RETE) {
     esito(Boolean(def), 'tools/list ha mostra_meteo', def ? `${Buffer.byteLength(JSON.stringify(def))} B di definizione` : '');
     const t1 = performance.now(), res = await chiama(3, 'tools/call', { name: 'mostra_meteo', arguments: { luogo: 'Torino' } }), ms1 = Math.round(performance.now() - t1);
     const testo = res?.result?.content?.[0]?.text || '';
-    esito(!res?.result?.isError && testo.startsWith('Meteo di Torino') && /HUD non è acceso/.test(testo), 'lo strumento risponde coi numeri, e sa che l\'HUD è spento', `${ms1} ms; ${testo.split('\n')[1]?.slice(0, 90)}`);
+    esito(!res?.result?.isError && testo.startsWith('Meteo di Torino') && /HUD è chiuso/.test(testo), 'lo strumento risponde coi numeri, e sa che l\'HUD è spento', `${ms1} ms; ${testo.split('\n')[1]?.slice(0, 90)}`);
     const dopo = await (await fetch(U)).json();
     esito(dopo?.luogo?.nome === 'Torino' && dopo.quarti.length > 50, 'GET /api/meteo dà i dati di Torino all\'HUD');
     const err = await chiama(4, 'tools/call', { name: 'mostra_meteo', arguments: { luogo: 'Qwzxjkvbnm' } });

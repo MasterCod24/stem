@@ -918,13 +918,14 @@ TOOLS.push({
 // --- Meteo: client sottile di POST /api/meteo. Previsioni, conti e testo stanno nel server (meteo.mjs), il radar nell'HUD ---
 TOOLS.push({
   name: 'mostra_meteo',
-  description: 'Apre nell\'HUD la vista meteo di un luogo: un globo che scende sul luogo col radar delle piogge vero (ultime 2 ore), vento e pressione, profilo termico, ' +
+  description: 'Mostra a Tony il meteo di un luogo. Con la mini icona una tessera: gradi, titolo, prossime ore. Con l\'HUD la vista meteo: un globo che scende sul luogo col radar delle piogge vero (ultime 2 ore), vento e pressione, profilo termico, ' +
     'timeline di 12 ore con inizio e fine delle precipitazioni, avvisi e condizioni per spostarsi; chiude le altre viste grandi. ' +
     'Risponde con i numeri da dire: adesso, precipitazioni, avvisi, prossime ore e tre giorni (Open-Meteo, orari del posto). ' +
     'Senza «luogo» usa l\'ultimo chiesto. chiudi true la chiude.',
   inputSchema: { type: 'object', properties: {
     luogo: { type: 'string', description: 'nome della città o del comune, solo il nome: «Milano»' },
     paese: { type: 'string', description: 'codice ISO di due lettere, se il nome è di più posti: «IT»' },
+    giorno: { type: 'string', enum: ['oggi', 'domani', 'dopodomani'], description: 'il giorno della domanda, se non è oggi: la tessera mostra quello' },
     chiudi: { type: 'boolean', description: 'true chiude la vista; va mandato da solo' },
   } },
   annotations: { title: 'Meteo', readOnlyHint: true },
@@ -933,7 +934,7 @@ TOOLS.push({
     let r, d = null;
     try {
       r = await fetch(`http://127.0.0.1:${PORTA}/api/meteo`, { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(a.chiudi === true ? { chiudi: true } : { luogo: a.luogo, paese: a.paese }), signal: AbortSignal.timeout(30_000) });
+        body: JSON.stringify(a.chiudi === true ? { chiudi: true } : { luogo: a.luogo, paese: a.paese, giorno: a.giorno }), signal: AbortSignal.timeout(30_000) });
       d = await r.json().catch(() => null);
     } catch (e) {
       throw new ToolError(`il server di O.S.C.A.R. non risponde sulla porta ${PORTA} (${e.cause?.code || e.message})`);

@@ -5,14 +5,14 @@
 // I conti stanno in public/meteo/dati.js, uguali per server e HUD. Qui solo rete, stato e parole.
 import fs from 'node:fs';
 import path from 'node:path';
-import { normalizza, analizza, valoriA, beaufort, direzione, num, oraDi, giornoDi, durata, CODICI, H } from './public/meteo/dati.js';
+import { normalizza, analizza, valoriA, beaufort, direzione, num, oraDi, giornoDi, durata, CODICI, SOGLIE, H, temporale, neve, gelata, grandine } from './public/meteo/dati.js';
 
 const PREVISIONI = 'https://api.open-meteo.com/v1/forecast';
 const GEOCODIFICA = 'https://geocoding-api.open-meteo.com/v1/search';
 const ORA = 'temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation,weather_code,cloud_cover,pressure_msl,' +
   'wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility,is_day';
 const ORE = 'temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation_probability,precipitation,weather_code,' +
-  'cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility';
+  'cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility,is_day';
 const GIORNI = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max';
 const VECCHI_MS = 10 * 60_000; // i quarti d'ora del modello cambiano ogni 15 minuti: dopo 10 si riscarica
 const ATTESA_MS = 8000;
@@ -121,7 +121,52 @@ export function testoMeteo(d, adesso) {
   if (tappe.length) righe.push(`Prossime ore: ${tappe.join('; ')}.`);
   if (d.giorni.length) righe.push(`Giorni: ${d.giorni.map((g, i) => `${i === 0 ? 'oggi' : i === 1 ? 'domani' : giornoDi(g.t, l.offset)} da ${num(g.min)} a ${num(g.max)} °C` +
     `${g.codice !== null ? `, ${CODICI[g.codice] || ''}` : ''}${g.mm !== null ? `, ${num(g.mm, 1)} mm` : ''}${g.prob !== null ? ` (${num(g.prob)}%)` : ''}`).join('; ')}.`);
-  righe.push("Con l'HUD aperto si vede anche la vista meteo: un globo che scende sul luogo, col radar delle piogge vero delle ultime 2 ore, il vento del luogo e le città vicine; " +
-    'attorno vento e pressione, profilo termico, timeline di 12 ore e avvisi. Tony gira il globo con le mani o col mouse e chiude la vista con Esc o lanciandola via.');
   return righe.join('\n');
+}
+// Cosa vede Tony mentre il cervello legge i numeri: lo aggiunge il server, che sa da dove viene la domanda
+export const VISTA_HUD = "Con l'HUD aperto si vede anche la vista meteo: un globo che scende sul luogo, col radar delle piogge vero delle ultime 2 ore, il vento del luogo e le città vicine; " +
+  'attorno vento e pressione, profilo termico, timeline di 12 ore e avvisi. Tony gira il globo con le mani o col mouse e chiude la vista con Esc o lanciandola via.';
+
+// ---------------------------------------------------------------- la tessera della mini icona
+// Quello che si legge con la coda dell'occhio: un dato grande, un titolo di poche parole, cinque ore (o tre giorni). Le icone sono
+// nomi di SF Symbols. L'arancio (attenzione) viene solo dalle soglie degli avvisi. giorno: 0 oggi, 1 domani, 2 dopodomani
+export const GIORNI_CHIESTI = ['oggi', 'domani', 'dopodomani'];
+export function simbolo(c, luce = true) {
+  if (c === null || c === undefined) return 'cloud';
+  if (temporale(c)) return grandine(c) ? 'cloud.hail' : 'cloud.bolt.rain';
+  if (gelata(c)) return 'cloud.sleet';
+  if (neve(c)) return 'cloud.snow';
+  if (c === 65 || c === 82) return 'cloud.heavyrain';
+  if (c >= 61) return 'cloud.rain';
+  if (c >= 51) return 'cloud.drizzle';
+  if (c >= 45) return 'cloud.fog';
+  return c === 3 ? 'cloud' : c === 2 ? (luce ? 'cloud.sun' : 'cloud.moon') : luce ? 'sun.max' : 'moon.stars';
+}
+const maiuscola = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+export function tesseraMeteo(d, adesso, giorno = 0) {
+  const a = analizza(d, adesso), l = d.luogo, S = SOGLIE, gradi = (v) => (Number.isFinite(v) ? `${num(v)}°` : '—');
+  const h = (t) => oraDi(t, l.offset).replace(/^0/, '').replace(':00', '');         // 11, 14:45, 0
+  const con = (prep, t) => { const x = h(t); return x === '0' ? `${{ dalle: 'da', alle: 'a', 'fino alle': 'fino a' }[prep]} mezzanotte` : /^1(:|$)/.test(x) ? `${prep.replace(/lle$/, "ll'")}${x}` : `${prep} ${x}`; };
+  const g = d.giorni[giorno];
+  if (giorno && g) {
+    const nome = (x, i) => (i === 0 ? 'Oggi' : i === 1 ? 'Domani' : maiuscola(giornoDi(x.t, l.offset).slice(0, 3)));
+    const piove = g.codice >= 51, attenzione = temporale(g.codice) || gelata(g.codice) || g.raffiche >= S.raffica_burrasca;
+    return { dato: gradi(g.max), dove: `${l.nome}, ${GIORNI_CHIESTI[giorno]}`, icona: simbolo(g.codice), attenzione,
+      titolo: g.raffiche >= S.raffica_burrasca && !temporale(g.codice) ? `Raffiche a ${num(g.raffiche)} km/h` : maiuscola(CODICI[g.codice] || 'nessun dato') + (piove && g.prob !== null ? `, ${num(g.prob)}%` : ''),
+      colonne: d.giorni.map((x, i) => ({ nome: nome(x, i), icona: simbolo(x.codice), testo: `${gradi(x.min)} ${gradi(x.max)}`, accesa: i === giorno })) };
+  }
+  // Oggi: prima un avviso (la pressione no: non dice niente a colpo d'occhio), poi quando piove, se no com'è il cielo
+  const av = a.avvisi.find((x) => x.chiave !== 'pressione'), ev = a.eventi[0], quando = (t) => (t <= adesso ? '' : ` ${con('alle', t)}`);
+  const titoloAvviso = () => {
+    if (av.chiave === 'temporale') return `Temporale${av.t <= adesso ? '' : ` ${con('dalle', av.t)}`}`;
+    if (av.chiave === 'vento') return `Raffiche a ${av.titolo.match(/([\d.,]+) km\/h/)?.[1]} km/h${quando(av.t)}`;
+    if (av.chiave === 'pioggia') return `Pioggia ${av.livello > 1 ? 'violenta' : 'forte'}${quando(av.t)}`;
+    if (av.chiave === 'ghiaccio') return `Pioggia gelata${quando(av.t)}`;
+    return `Nebbia${quando(av.t)}`;
+  };
+  const titolo = av ? titoloAvviso() : !ev ? maiuscola(CODICI[a.valori.codice] || 'nessun dato')
+    : maiuscola(ev.tipo) + (!ev.in_corso ? ` ${con('dalle', ev.inizio)}` : ev.oltre ? ', non smette' : ` ${con('fino alle', ev.fine)}`);
+  const base = Math.floor(adesso / H) * H, luce = (t) => { const o = d.ore.find((x) => x.t === t), ora = Number(oraDi(t, l.offset).slice(0, 2)); return o?.giorno === 0 || o?.giorno === 1 ? o.giorno === 1 : ora >= 7 && ora < 19; };
+  return { dato: gradi(a.valori.temp), dove: l.nome, titolo, icona: simbolo(a.valori.codice, d.ora.giorno), attenzione: Boolean(av),
+    colonne: [0, 3, 6, 9, 12].map((n) => { const t = n ? base + n * H : adesso, v = n ? valoriA(d, t) : a.valori; return { nome: n ? h(t) : 'Ora', icona: simbolo(v.codice, n ? luce(t) : d.ora.giorno), testo: gradi(v.temp), accesa: !n }; }) };
 }

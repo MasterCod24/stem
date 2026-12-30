@@ -14,7 +14,7 @@ import { apriAgenda, ATTESA_RICEVUTA } from './agenda.mjs';
 import { adesso, quandoIt, traQuanto } from './orologio.mjs';
 import { createOlogramma } from './ologramma.mjs';
 import { createBlender, gestoValido } from './blender.mjs';
-import { createMeteo } from './meteo.mjs';
+import { createMeteo, tesseraMeteo, GIORNI_CHIESTI, VISTA_HUD } from './meteo.mjs';
 import { createIcona } from './icona.mjs';
 import { creaSalti, SALTO_MAX_B } from './salti.mjs';
 import { calcolaInWorker } from './fisica/struttura.mjs';
@@ -694,9 +694,13 @@ async function gestisci(req, res) {
     const r = await meteo.mostra({ luogo: body.luogo, paese: body.paese });
     if (!r.ok) return json(res, r.codice, { ok: false, errori: r.errori });
     if (holoOra.aperto) holo.esegui({ azione: 'chiudi' }); // una vista grande alla volta: come il report, la meteo chiude l'ologramma
-    brain.notify({ t: 'meteo', dati: r.dati });
-    const spento = Date.now() - hudSeen > 15_000 ? "\nL'HUD è chiuso: Tony non vede la vista, scrivigli tu i numeri che contano." : '';
-    return json(res, 200, { ok: true, testo: r.testo + spento });
+    const giorno = Math.max(0, GIORNI_CHIESTI.indexOf(body.giorno));
+    brain.notify({ t: 'meteo', dati: r.dati, giorno });
+    const t = lavoro?.scritta && tesseraMeteo(r.dati, Date.now(), giorno); // la domanda viene dalla mini icona: Tony vede la tessera
+    const vede = t ? `Tony vede già una tessera: ${t.dato} a ${t.dove}, «${t.titolo}», e ${giorno ? 'i tre giorni' : 'le prossime 12 ore'} con simboli e gradi. ` +
+        'Scrivi una frase sola, al massimo 25 caratteri, che risponde alla domanda («Sì, dalle 11.»): prende il posto del titolo. Una seconda frase solo se serve davvero, e va nella pagina dopo.' + (t.attenzione ? ' L\'avviso resta scritto sotto: non ripeterlo.' : '')
+      : Date.now() - hudSeen > 15_000 ? "L'HUD è chiuso: Tony non vede la vista, scrivigli tu i numeri che contano." : VISTA_HUD;
+    return json(res, 200, { ok: true, testo: `${r.testo}\n${vede}` });
   }
 
   if (req.method === 'POST' && p === '/api/agenda/conferma') {
@@ -731,9 +735,10 @@ async function gestisci(req, res) {
     const fonti = []; // gli indirizzi letti in questa risposta (anche nel [pensa]): le fonti che una scheda può citare
     const onEvent = (ev) => {
       if (ev.t === 'hud') { if (!env.OSCAR_NO_OPEN) apriFaccia(ev.apri ? 'hud' : 'icona'); return; }
-      if (ev.t === 'testo') { if (scritta) write(ev); return; }
+      if (ev.t === 'testo' || ev.t === 'vivo') { if (scritta) write(ev); return; }
       if (scritta) { // niente voce, schede, animazioni né mirini: solo cosa sta facendo e, per il browser, la finestra davanti
-        if (['say', 'vedi', 'media', 'fx', 'fonti', 'report', 'meteo'].includes(ev.t)) return;
+        if (['say', 'vedi', 'media', 'fx', 'fonti', 'report'].includes(ev.t)) return;
+        if (ev.t === 'meteo') return void (ev.dati && write({ t: 'meteo', tessera: tesseraMeteo(ev.dati, Date.now(), ev.giorno) }));
         if (ev.t === 'show') return write({ ...ev, pid: launched.findLast((x) => x.google && x.exitCode === null)?.pid }); // Blender e Google sono due finestre: nessuna chiude l'altra
       }
       if (ev.t === 'say') { if (!dette.length) frasiUltima = dette; dette.push(ev.s); }
@@ -784,7 +789,7 @@ async function gestisci(req, res) {
         clearInterval(rinnovo);
       }
     } else {
-      const mio = lavoro = {};
+      const mio = lavoro = { scritta };
       try { await rispondi(text, onEvent); } finally { if (lavoro === mio) lavoro = null; }
     }
     finished = true; close();

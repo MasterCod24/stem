@@ -2,7 +2,7 @@
 // codice (la persona si può cambiare prima di partire), il suo cervello in una cartella temporanea, un Chrome headless suo per
 // Google (così non compare nessuna finestra), il server senza HUD. Alla fine cancella copia, cartella e la conversazione che
 // Claude Code ha registrato. L'ambiente del server è scritto qui, con USER: senza, la CLI non trova la login (CLAUDE.md, Lezioni).
-// Lo stesso avvio sta, scritto a mano, in prove/schede-cervello.mjs.
+// Lo stesso avvio sta, scritto a mano, in prove/schede-cervello.mjs. OSCAR_MODEL=… davanti al comando prova un altro cervello.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,7 +25,7 @@ export async function avviaOscarDiProva({ porta, pw, cdp, log, persona = (p) => 
   await pausa(1500);
   const server = spawn(process.execPath, ['server.mjs'], { cwd: copia, stdio: ['ignore', uscita, uscita],
     env: { HOME: os.homedir(), USER: os.userInfo().username, PATH: process.env.PATH, OSCAR_CERVELLO: prova, OSCAR_PORT: String(porta),
-      OSCAR_BROWSER_PORT: String(pw), OSCAR_CDP_PORT: String(cdp), OSCAR_NO_OPEN: '1', ...ambiente } });
+      OSCAR_BROWSER_PORT: String(pw), OSCAR_CDP_PORT: String(cdp), OSCAR_NO_OPEN: '1', ...(process.env.OSCAR_MODEL ? { OSCAR_MODEL: process.env.OSCAR_MODEL } : {}), ...ambiente } });
   const base = `http://localhost:${porta}`;
   let su = false;
   for (let i = 0; i < 90 && !su; i++) { await pausa(1000); su = await fetch(`${base}/api/status`).then((r) => r.ok).catch(() => false); }

@@ -34,7 +34,7 @@ const RESUME_MS = 2 * 3600_000;
 // cambiata, riprendere vorrebbe dire continuare con quella vecchia. Allora si apre una conversazione nuova.
 export function createBrain({ cwd, args, sessionFile, effort = null, impronta = null, onLog = () => {},
   avvisoMs = 45_000, inattivoMs = 180_000, strumentoMs = 420_000, interruzioneMs = 4000, terminaMs = 2000 }) {
-  let effortOra = effort, contesto = 0;
+  let effortOra = effort, contesto = 0, battito = 0;
   let child = null, buf = '', stderr = '';
   let turn = null;          // turno in corso
   let waiting = null;       // domanda da mandare appena il turno interrotto si chiude
@@ -118,6 +118,8 @@ export function createBrain({ cwd, args, sessionFile, effort = null, impronta = 
           }
         }
         sorveglia();
+        // Il battito per la mini icona, al massimo uno al secondo: pensa o scrive un comando. Il testo si vede già da solo
+        if (progresso && o.event.delta?.type !== 'text_delta' && Date.now() - battito > 1000) { battito = Date.now(); turn.emit({ t: 'vivo' }); }
       }
       if (o.type === 'stream_event') {
         const e = o.event;

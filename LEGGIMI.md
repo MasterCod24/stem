@@ -12,14 +12,17 @@ Per l’agenda serve Node.js con il modulo integrato `node:sqlite`.
 - **Da Terminale:** `./avvia.command`. Ctrl-C o chiudere la finestra spegne tutto.
 
 ## La mini icona
-- **Puntino ciano:** ti ascolta. **Pillola:** mentre lo chiami scrive quello che dici, poi cosa sta facendo («Cerco in rete»). **Riquadro:** la risposta, che prende il posto di quella prima.
-- **Verde acqua, «Parla pure»:** puoi continuare senza dire il nome.
-- **Mentre lavora puoi parlargli:** «anzi no, dei Musei Vaticani», «di pesce, sotto i 40 euro», «intanto dimmi che ore sono». Tiene quello che ha già fatto e cambia rotta. Finché i puntini sono verde acqua il nome non serve; dopo, comincia con «Oscar». Se sta facendo un'azione sul Mac, prima la finisce.
+- **Puntino ciano:** ti ascolta. Non si sposta mai. **Pillola:** sotto il puntino, scrive quello che dici, poi cosa sta facendo («Controllo il prezzo»).
+- **Tessera:** la risposta, sempre grande uguale. Un prezzo o un orario è scritto in grande, la fonte sta in basso. Se il testo è lungo va a pagine («2 di 4»): un clic per la prossima.
+- **Mentre lavora** l'anello attorno al puntino conta i secondi, un giro al minuto, e il puntino dà un colpetto ogni volta che il cervello dà segno di vita. Se resta fermo a lungo, è fermo anche il cervello.
+- **Che tempo fa?** La tessera mostra gradi, cielo e prossime ore, e nel titolo la risposta alla tua domanda («Sì, dalle 11»). «E domani?» mostra domani. In arancione solo gli avvisi: raffiche, temporali, nebbia, ghiaccio.
+- **Verde acqua:** puoi continuare senza dire il nome.
+- **Mentre lavora puoi parlargli:** «anzi no, dei Musei Vaticani», «di pesce, sotto i 40 euro», «intanto dimmi che ore sono». Tiene quello che ha già fatto e cambia rotta. Finché il puntino è verde acqua il nome non serve; dopo, comincia con «Oscar». Se sta facendo un'azione sul Mac, prima la finisce.
 - **Arancione:** qualcosa non va, e c'è scritto cosa.
-- La risposta si chiude da sola quando hai avuto il tempo di leggerla. Col mouse sopra resta; un clic sul puntino la riapre.
+- La risposta si chiude da sola quando hai avuto il tempo di leggerla. Col mouse sopra resta; un clic sul puntino la chiude o la riapre. Col tasto destro la copi.
 - **Fermarlo:** «Oscar, fermati», o il quadratino nella pillola.
 - **I promemoria** suonano una volta e restano finché li spunti.
-- **L'HUD:** «Oscar, apri l'HUD», o tasto destro sul puntino. Quando lo chiudi (Cmd+Q) torna il puntino. Schede, report, vista meteo, mani e voce sono lì; tutto quello che segue sull'HUD vale quando è aperto.
+- **L'HUD:** «Oscar, apri l'HUD», o tasto destro sul puntino. Quando lo chiudi (Cmd+Q) torna il puntino. Schede, report, il globo del meteo, mani e voce sono lì; tutto quello che segue sull'HUD vale quando è aperto.
 - **Quanto ti sente bene:** di' «Oscar, prova» venti volte, dal tuo posto. L'icona conta.
 
 ## Parlare con O.S.C.A.R.
@@ -71,7 +74,7 @@ Se il cervello tace per 45 secondi, sullo schermo appare un avviso. Puoi dire «
   - **Gli sforzi:** se gli dici il materiale, dove è fissato e che forza riceve, O.S.C.A.R. calcola gli sforzi e in Blender, nel modo «Sforzi», li colora dal blu al rosso; il rosso è dove il materiale cede. Nel modo «Densità» i materiali leggeri sono blu scuro e quelli pesanti ciano. È una stima statica lineare: buona per capire dove lavora un pezzo, non una garanzia per costruirlo.
   - **Prima volta:** il Mac e l'HUD chiedono il permesso della fotocamera; se dici di no, restano Blender e la voce. I fotogrammi non escono dal Mac. Il Blender che si apre parte con le impostazioni di fabbrica, non con le tue.
   - **I limiti:** un oggetto vero fatto da O.S.C.A.R. è stilizzato, e per quello vero conviene scaricare un modello, per esempio da Sketchfab in GLB. Un oggetto nuovo può richiedere quasi un minuto.
-- **Meteo:** chiedigli che tempo fa («O.S.C.A.R., che tempo fa a Milano?», «piove domani a Torino?») e in un paio di secondi apre la vista meteo a schermo intero, mentre ti dice a voce la cosa che conta. Senza città usa l'ultima che gli hai detto.
+- **Meteo:** chiedigli che tempo fa («O.S.C.A.R., che tempo fa a Milano?», «piove domani a Torino?») e in un paio di secondi, con l'HUD aperto, apre la vista meteo a schermo intero, mentre ti dice a voce la cosa che conta. Senza città usa l'ultima che gli hai detto.
   - **Cosa vedi:** al centro un globo olografico. Prima gira tutto il mondo, poi scende sulla tua città e si inclina, e scendendo vedi la curva della Terra. Sopra c'è il radar vero delle piogge delle ultime due ore (RainViewer), a curve di livello ciano, che gira sulle due ore; arancione e rosso solo per i rovesci molto forti. Il tuo posto pulsa in verde acqua, le linee del vento scorrono sulla zona (il vento del posto, accelerato) e da vicino compaiono i nomi delle città attorno. A sinistra la rosa dei venti con le frecce che scorrono più veloci e spesse col vento, raffiche e pressione con la sua tendenza. A destra temperatura, percepita, punto di rugiada e umidità a barre. Sotto, gli avvisi (calo rapido di pressione, temporale, raffiche, pioggia forte, nebbia, gelo) in un riquadro che lampeggia, le condizioni per spostarsi in percentuale, e la timeline delle prossime 12 ore: «precipitazioni tra 42 min · durata stimata 1 h 15 min».
   - **Cosa ci fai:** la timeline comanda tutto: scegli un'ora e i moduli ti dicono il tempo a quell'ora, e il radar la mappa di allora se è nelle ultime due ore. Col mouse giri e ingrandisci il globo, fino al mondo intero col radar di tutta la Terra; clicchi o trascini sulla timeline. Con le mani: mostra il palmo, poi un pizzico trascinato sul globo lo gira e altrove scorre il tempo, due pizzichi fanno lo zoom del globo, un pizzico breve sceglie l'ora (sul globo lo rimette sul tuo posto), e una presa lanciata via chiude la vista.
   - **I tasti:** frecce per il tempo (con Maiusc un'ora alla volta), 0 torna ad adesso, + e − zoom del globo, R ricomincia, M accende o spegne le mani, Esc chiude.
@@ -94,7 +97,7 @@ Se il cervello tace per 45 secondi, sullo schermo appare un avviso. Puoi dire «
 - `media.mjs`: le animazioni di Wikimedia; `schede.mjs`: le schede di quello che O.S.C.A.R. nomina, con le foto; `rete.mjs`: la guardia per scaricare dal web.
 - `orologio.mjs` fornisce l’ora. `agenda.mjs` conserva i promemoria in `runtime/agenda.sqlite` e importa automaticamente la precedente agenda JSON al primo avvio.
 - `ologramma.mjs`: lo stato degli ologrammi; `blender.mjs`: il collegamento con Blender, che li mostra; `fisica/`: il calcolo degli sforzi.
-- `meteo.mjs`: le previsioni di Open-Meteo per la vista meteo, e il riassunto per il cervello.
+- `meteo.mjs`: le previsioni di Open-Meteo per la vista meteo e per la tessera, e il riassunto per il cervello.
 - `public/`: l'HUD (`nucleo.js` per la goccia e gli anelli, `fisica.js` per le molle delle animazioni, `sfx.js` per i suoni sintetizzati, `oscar.js` per ascolto e logica, `report.js` per il report a schermo intero, `ologramma/` per le mani e per le forme dei pezzi, `meteo/` per la vista meteo, il globo e il radar).
 - `mac/`: controllo del Mac (server MCP + aiutante Swift); `mac/blender/` la gabbia e gli attrezzi per i pezzi fatti in Blender, e `vivo.py`, che mostra l'ologramma in Blender.
 - `oscar-persona.md`: il carattere. O.S.C.A.R. ha una memoria sua, separata dalla repository.

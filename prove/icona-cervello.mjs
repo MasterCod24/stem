@@ -1,6 +1,7 @@
 // icona-cervello.mjs — come scrive O.S.C.A.R. nella mini icona, col cervello vero (30/12). Uno O.S.C.A.R. di prova isolato
-// (oscar-di-prova.mjs) con l'icona come faccia; consuma come 9 domande. Circa 2 minuti. Porte 4453, 8953, 9353.
-//   node prove/icona-cervello.mjs [cartella-uscita]
+// (oscar-di-prova.mjs) con l'icona come faccia; consuma come 11 domande. Circa 2 minuti. Porte 4453, 8953, 9353, o PORTA=… per
+// due giri insieme.
+//   [OSCAR_MODEL=…] node prove/icona-cervello.mjs [cartella-uscita]
 // Criteri, scritti prima del primo giro:
 //   1. la risposta secca sta nella prima frase, coi numeri in cifre;
 //   2. dopo una ricerca: al massimo 60 parole dopo l'annuncio, e in fondo «Fonte: sito»;
@@ -8,7 +9,9 @@
 //   4. «apri Lud», che è come macOS scrive «apri l'HUD», manda [[hud]]; «torna all'icona» manda [[icona]];
 //   5. una frase non sua, mentre Tony legge: [ignora];
 //   6. mai [[vedi]], [anim] né mostra_report;
-//   7. la mediana delle risposte senza ricerca né elenco sta sotto le 45 parole.
+//   7. la mediana delle risposte senza ricerca né elenco sta sotto le 45 parole;
+//   8. il meteo (30/12): la tessera arriva prima delle parole; la prima frase sta nel titolo (al massimo 30 caratteri, chiesti 25), due
+//      frasi in tutto; «e domani?» chiede la tessera di domani.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,7 +22,8 @@ fs.mkdirSync(uscita, { recursive: true });
 let ok = 0, ko = 0;
 const esito = (c, n, d = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${d ? '  —  ' + d : ''}`); c ? ok++ : ko++; };
 const parole = (s) => s.split(/\s+/).filter(Boolean).length;
-const o = await avviaOscarDiProva({ porta: 4453, pw: 8953, cdp: 9353, log: path.join(uscita, 'server.log'), ambiente: { OSCAR_FACCIA: 'icona' } });
+const P = Number(process.env.PORTA || 4453);
+const o = await avviaOscarDiProva({ porta: P, pw: P + 4500, cdp: P + 4900, log: path.join(uscita, 'server.log'), ambiente: { OSCAR_FACCIA: 'icona' } });
 const giri = [];
 async function giro(text, why = 'nome') {
   const ev = await o.chiedi({ text, why, faccia: 'icona' }), j = ev.findLastIndex((e) => ['web', 'tool', 'mac'].includes(e.t));
@@ -38,6 +42,8 @@ try {
   const euro = await giro('quanto costa oggi un bitcoin in euro?');
   const apri = await giro('apri Lud');
   const torna = await giro("torna all'icona");
+  const ombrello = await giro('mi serve l\'ombrello oggi a Milano?');
+  const domani = await giro('e domani?', 'lettura');
   const saluto = await giro('grazie, sei stato bravo', 'lettura');
   const grezzo = o.conversazione().righe.filter((r) => r.type === 'assistant').flatMap((r) => r.message.content);
   const testi = grezzo.filter((c) => c.type === 'text').map((c) => c.text).join('\n§\n'), strumenti = grezzo.filter((c) => c.type === 'tool_use').map((c) => c.name);
@@ -53,6 +59,11 @@ try {
   esito(!/\[\[?\s*(vedi|anim)/i.test(testi) && !strumenti.some((s) => s.includes('mostra_report')), 'niente schede, animazioni né report', strumenti.join(', '));
   const brevi = [conto, cielo, apri, torna, saluto].map((g) => parole(g.tutto)).sort((a, b) => a - b);
   esito(brevi[2] <= 45, 'le risposte normali sono corte', `mediana ${brevi[2]} parole, massimo ${brevi.at(-1)}`);
+  const cielo2 = [ombrello, domani].map((g) => {
+    const i = g.ev.findIndex((e) => e.t === 'meteo'), t = g.ev[i]?.tessera, dopo = g.ev.slice(i + 1).filter((e) => e.t === 'testo').map((e) => e.s).join('').trim(), frasi = dopo.split(/(?<=[.!?…])\s+/).filter(Boolean);
+    return { t, dopo, frasi, ok: i >= 0 && frasi.length >= 1 && frasi.length <= 2 && frasi[0].length <= 30 };
+  });
+  esito(cielo2.every((c) => c.ok) && cielo2[1].t?.dove.endsWith('domani'), 'il meteo: prima la tessera, poi una frase che sta nel titolo; «e domani?» è domani', cielo2.map((c) => `${c.t ? `${c.t.dato} ${c.t.dove}, «${c.t.titolo}»` : 'niente tessera'} → «${c.dopo}»`).join(' | '));
   const lettere = giri.map((g) => g.lettera).filter(Boolean).sort((a, b) => a - b);
   console.log(`prima lettera: mediana ${lettere[lettere.length >> 1]} s, massimo ${lettere.at(-1)} s (${lettere.length} risposte)`);
 } finally {
